@@ -66,7 +66,6 @@ export const Drawer: React.FC<DrawerProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
-      {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity duration-200"
         onClick={onClose}
@@ -81,11 +80,10 @@ export const Drawer: React.FC<DrawerProps> = ({
           aria-labelledby="drawer-title"
           tabIndex={-1}
           className={cn(
-            'w-screen border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl transition-transform duration-200 ease-in-out flex flex-col outline-none',
+            'w-screen border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--neu-raised)] transition-transform duration-200 ease-in-out flex flex-col outline-none',
             width
           )}
         >
-          {/* Header */}
           <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-6 py-4">
             <div>
               <h2 id="drawer-title" className="text-base font-semibold text-[var(--text-main)]">
@@ -95,14 +93,13 @@ export const Drawer: React.FC<DrawerProps> = ({
             </div>
             <button
               onClick={onClose}
-              className="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--border-hairline)] hover:text-[var(--text-main)] transition-colors focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-page)]"
+              className="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-main)] transition-colors focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-page)]"
               aria-label="Close drawer"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          {/* Content */}
           <div className="flex-1 overflow-y-auto p-6">{children}</div>
         </div>
       </div>

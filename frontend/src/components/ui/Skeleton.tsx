@@ -10,7 +10,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
   variant = 'default',
   ...props
 }) => {
-  const baseStyles = 'animate-pulse rounded bg-[var(--border-hairline)]';
+  const baseStyles = 'animate-pulse rounded bg-[var(--border-hairline)] shadow-[var(--neu-pressed)]';
 
   const variants = {
     default: '',
@@ -18,8 +18,8 @@ export const Skeleton: React.FC<SkeletonProps> = ({
     circular: 'rounded-full',
     rectangular: 'rounded-lg',
     'table-row': 'h-10 w-full',
-    card: 'h-44 w-full rounded-lg',
-    'stat-tile': 'h-7 w-16 rounded',
+    card: 'h-44 w-full rounded-xl',
+    'stat-tile': 'h-7 w-16 rounded-lg',
   };
 
   return (

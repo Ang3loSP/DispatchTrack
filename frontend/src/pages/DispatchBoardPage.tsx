@@ -1,30 +1,39 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { jobsApi, driversApi, tripSheetApi } from '../api/endpoints';
-import type { Job, TripSheet, JobStatus } from '../types';
+import type { TripSheet } from '../types';
 import { Card } from '../components/ui/Card';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Skeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
-import { Search, GripVertical, Truck, ArrowRight, X, Printer, Plus } from 'lucide-react';
+import { Search, GripVertical, ArrowRight, X, Plus, MapPin, ChevronRight } from 'lucide-react';
 import { getSignalR } from '../services/signalr';
 import { cn } from '../utils/cn';
+import { DriverMap } from '../components/ui/DriverMap';
 
-const STATUS_FILTERS = ['All', 'Pending', 'Assigned', 'InTransit', 'Delivered', 'Failed'] as const;
+interface TripSheetJobPoint {
+  lat: number;
+  lng: number;
+  address: string;
+  type: 'pickup' | 'dropoff';
+  jobId: number;
+  status: string;
+  stopNumber?: number;
+}
 
 export const DispatchBoardPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const [statusFilter, setStatusFilter] = useState<'All' | JobStatus>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [tripNumber, setTripNumber] = useState('');
   const [selectedDriverId, setSelectedDriverId] = useState<number | null>(null);
   const [selectedJobIds, setSelectedJobIds] = useState<number[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [tripSheetToView, setTripSheetToView] = useState<TripSheet | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const { data: openTripSheets } = useQuery({
+  useQuery({
     queryKey: ['tripSheets', 'open'],
     queryFn: tripSheetApi.getOpen,
   });
@@ -39,31 +48,24 @@ export const DispatchBoardPage: React.FC = () => {
     queryFn: () => jobsApi.getJobs({ status: 'Pending', page: 1, pageSize: 50 }),
   });
 
-  // SignalR real-time updates
   useEffect(() => {
     const signalR = getSignalR();
     if (!signalR) return;
 
     const setupSignalR = async () => {
       await signalR.startTripSheetHub(
-        // onTripSheetCreated
-        (tripSheet) => {
-          console.log('TripSheet created:', tripSheet);
+        (_tripSheet) => {
           queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
         },
-        // onTripSheetStatusChanged
         (_tripSheetId, _status) => {
           queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
         },
-        // onStopAdded
         (_tripSheetId) => {
           queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
         },
-        // onStopRemoved
         (_tripSheetId) => {
           queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
         },
-        // onStopsReordered
         (_tripSheetId) => {
           queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
         }
@@ -81,12 +83,36 @@ export const DispatchBoardPage: React.FC = () => {
 
   const availableDrivers = drivers?.filter(d => d.currentStatus === 'Available') || [];
   const pendingJobs = jobs?.items.filter(job => {
-    const matchesStatus = statusFilter === 'All' || job.status === statusFilter;
     const matchesSearch = job.pickupAddress.toLowerCase().includes(searchQuery.toLowerCase()) ||
       job.dropoffAddress.toLowerCase().includes(searchQuery.toLowerCase()) ||
       job.id.toString().includes(searchQuery);
-    return matchesStatus && matchesSearch;
+    return matchesSearch;
   }) || [];
+
+  const tripSheetJobs: TripSheetJobPoint[] = selectedJobIds.map(id => {
+    const job = jobs?.items.find(j => j.id === id);
+    if (!job) return null;
+    return [
+      {
+        lat: job.pickupLat,
+        lng: job.pickupLng,
+        address: job.pickupAddress,
+        type: 'pickup' as const,
+        jobId: job.id,
+        status: job.status,
+        stopNumber: 1,
+      },
+      {
+        lat: job.dropoffLat,
+        lng: job.dropoffLng,
+        address: job.dropoffAddress,
+        type: 'dropoff' as const,
+        jobId: job.id,
+        status: job.status,
+        stopNumber: 2,
+      },
+    ];
+  }).flat() as TripSheetJobPoint[];
 
   const handleJobSelect = (jobId: number, checked: boolean) => {
     setSelectedJobIds(prev => checked ? [...prev, jobId] : prev.filter(id => id !== jobId));
@@ -107,6 +133,7 @@ export const DispatchBoardPage: React.FC = () => {
       setSelectedDriverId(null);
       setSelectedJobIds([]);
       setIsCreating(false);
+      setDrawerOpen(false);
     },
     onError: (error) => {
       console.error('Failed to create trip sheet:', error);
@@ -114,16 +141,80 @@ export const DispatchBoardPage: React.FC = () => {
     },
   });
 
-  const addJobsMutation = useMutation({
-    mutationFn: ({ tripSheetId, jobIds }: { tripSheetId: number; jobIds: number[] }) =>
-      tripSheetApi.addJobs(tripSheetId, { jobIds }),
+  const removeJobMutation = useMutation({
+    mutationFn: ({ tripSheetId, jobId }: { tripSheetId: number; jobId: number }) =>
+      tripSheetApi.removeJob(tripSheetId, jobId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
       queryClient.invalidateQueries({ queryKey: ['jobs', 'dispatch-queue'] });
+      setTripSheetToView(null);
+      setDrawerOpen(false);
     },
     onError: (error) => {
-      console.error('Failed to add jobs to trip sheet:', error);
-      alert('Failed to add jobs to trip sheet. Please try again.');
+      console.error('Failed to remove job:', error);
+    },
+  });
+
+  const reorderStopsMutation = useMutation({
+    mutationFn: ({ id, itemIdToStopNumber }: { id: number; itemIdToStopNumber: Record<number, number> }) =>
+      tripSheetApi.reorderStops(id, itemIdToStopNumber),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
+    },
+    onError: (error) => {
+      console.error('Failed to reorder stops:', error);
+    },
+  });
+
+  const departTripMutation = useMutation({
+    mutationFn: (id: number) => tripSheetApi.depart(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
+      queryClient.invalidateQueries({ queryKey: ['jobs', 'dispatch-queue'] });
+      setTripSheetToView(null);
+      setDrawerOpen(false);
+    },
+    onError: (error) => {
+      console.error('Failed to depart trip:', error);
+    },
+  });
+
+  const completeTripMutation = useMutation({
+    mutationFn: (id: number) => tripSheetApi.complete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
+      queryClient.invalidateQueries({ queryKey: ['jobs', 'dispatch-queue'] });
+      setTripSheetToView(null);
+      setDrawerOpen(false);
+    },
+    onError: (error) => {
+      console.error('Failed to complete trip:', error);
+    },
+  });
+
+  const cancelTripMutation = useMutation({
+    mutationFn: (id: number) => tripSheetApi.cancel(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
+      queryClient.invalidateQueries({ queryKey: ['jobs', 'dispatch-queue'] });
+      setTripSheetToView(null);
+      setDrawerOpen(false);
+    },
+    onError: (error) => {
+      console.error('Failed to cancel trip:', error);
+    },
+  });
+
+  const deleteTripMutation = useMutation({
+    mutationFn: (id: number) => tripSheetApi.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
+      queryClient.invalidateQueries({ queryKey: ['jobs', 'dispatch-queue'] });
+      setTripSheetToView(null);
+      setDrawerOpen(false);
+    },
+    onError: (error) => {
+      console.error('Failed to delete trip:', error);
     },
   });
 
@@ -180,68 +271,62 @@ export const DispatchBoardPage: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['jobs', 'dispatch-queue'] });
   };
 
-  const openTripSheetDetail = (tripSheet: TripSheet) => {
-    setTripSheetToView(tripSheet);
-  };
+  const isDrawerOpen = drawerOpen && !!tripSheetToView;
 
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+      <header className="flex items-center justify-between p-4 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--neu-raised-sm)] shrink-0">
         <div>
-          <h1 className="text-xl font-bold text-[var(--text-main)]">Dispatch Board</h1>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">Plan routes • Group jobs into trip sheets • Assign drivers</p>
+          <h1 className="text-lg font-bold text-[var(--text-main)] leading-none">Dispatch Board</h1>
+          <p className="text-[10px] text-[var(--text-muted)] mt-0.5 leading-none">
+            Split command center • Unassigned queue • Trip sheet builder
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={() => queryClient.invalidateQueries({ queryKey: ['jobs', 'dispatch-queue'] })}
             disabled={isLoadingJobs}
+            className="shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]"
           >
-            <Search className="h-4 w-4 mr-1.5 animate-spin" />
+            <Search className="h-3.5 w-3.5 mr-1 animate-spin" />
             Refresh Queue
           </Button>
         </div>
-      </div>
+      </header>
 
-      {/* Main Layout: Queue (Left) + Trip Sheets (Right) */}
+      {/* Main Layout: Left Rail + Right Map */}
       <div className="flex-1 flex overflow-hidden">
-        {/* Left: Dispatch Queue */}
-        <div className="w-3/5 border-r border-[var(--border-hairline)] flex flex-col overflow-hidden bg-[var(--bg-page)]">
+        {/* Left Rail: Unassigned Queue (~32%) */}
+        <div className="w-full lg:w-[32%] lg:max-w-[420px] h-[52%] lg:h-full flex flex-col shrink-0 z-10 border-r border-[var(--border-hairline)] bg-[var(--bg-page)]">
           {/* Queue Header */}
-          <div className="p-3 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[var(--text-main)]">
-                Dispatch Queue ({pendingJobs.length} jobs)
-              </h2>
-              {selectedJobIds.length > 0 && (
-                <span className="text-xs text-[var(--text-muted)]">{selectedJobIds.length} selected</span>
-              )}
+          <div className="p-3 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] flex flex-col gap-2 shrink-0">
+            <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Unassigned Queue
+                </span>
+                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-[var(--color-accent)]/15 text-[var(--color-accent)] tabular-nums">
+                  {pendingJobs.length}
+                </span>
+              </div>
+              <span className="font-mono text-[10px] text-[var(--text-muted)]">Status = Pending</span>
             </div>
-
-            {/* Filters */}
-            <div className="flex flex-wrap gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
               <Input
-                placeholder="Search pickup/dropoff..."
+                placeholder="Filter suburb, ID, or customer..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 min-w-[150px]"
+                className="w-full pl-8 pr-3 py-1.5 text-xs shadow-[var(--neu-pressed)]"
               />
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'All' | JobStatus)}
-                className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-sm text-[var(--text-main)] focus:outline-none focus:border-[var(--color-accent)]"
-              >
-                {STATUS_FILTERS.map(s => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
             </div>
           </div>
 
           {/* Job List */}
-          <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          <div className="flex-1 overflow-y-auto p-2 space-y-2">
             {isLoadingJobs ? (
               <div className="space-y-2">
                 <Skeleton variant="card" />
@@ -249,367 +334,249 @@ export const DispatchBoardPage: React.FC = () => {
                 <Skeleton variant="card" />
               </div>
             ) : pendingJobs.length === 0 ? (
-              <EmptyState
-                message="No pending jobs in queue"
-                description="Jobs with Pending status will appear here for dispatch."
-              />
+              <div className="p-6 text-center">
+                <EmptyState message="No pending jobs in queue" description="Jobs with Pending status will appear here for dispatch." />
+              </div>
             ) : (
               pendingJobs.map(job => (
-                <DraggableJobCard
+                <div
                   key={job.id}
-                  job={job}
-                  isSelected={selectedJobIds.includes(job.id)}
-                  onSelect={handleJobSelect}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('jobId', job.id.toString());
-                    e.dataTransfer.effectAllowed = 'move';
+                  onClick={() => handleJobSelect(job.id, !selectedJobIds.includes(job.id))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleJobSelect(job.id, !selectedJobIds.includes(job.id));
+                    }
                   }}
-                />
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`Toggle Job #${job.id} selection`}
+                  className={cn(
+                    'rounded-lg p-2.5 border cursor-pointer transition-all shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]',
+                    selectedJobIds.includes(job.id)
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10 ring-1 ring-[var(--color-accent)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--color-accent)]/50'
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedJobIds.includes(job.id)}
+                        onChange={(e) => handleJobSelect(job.id, e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-[var(--border-hairline)] text-[var(--color-accent)] focus:ring-[var(--color-accent)]"
+                      />
+                      <GripVertical className="h-4 w-4 text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-xs text-[var(--text-main)] tabular-nums">Job #{job.id}</span>
+                          <div className="flex items-center gap-1">
+                            <StatusBadge status={job.priority} size="sm" />
+                            <StatusBadge status={job.status} size="sm" />
+                          </div>
+                        </div>
+                        <div className="mt-1 space-y-0.5 text-[10px] text-[var(--text-muted)]">
+                          <div className="flex items-center gap-1">
+                            <MapPin className="h-3 w-3 shrink-0 text-emerald-500" />
+                            <span className="truncate font-medium text-[var(--text-main)]">{job.pickupAddress}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <ArrowRight className="h-3 w-3 shrink-0 text-rose-500" />
+                            <span className="truncate text-[var(--text-muted)]">{job.dropoffAddress}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleJobSelect(job.id, !selectedJobIds.includes(job.id));
+                      }}
+                      className={cn(
+                        'rounded-lg px-2 py-1 text-xs font-semibold transition-all shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]',
+                        selectedJobIds.includes(job.id)
+                          ? 'bg-[var(--color-accent)] text-white'
+                          : 'bg-[var(--color-accent)]/15 text-[var(--color-accent)] border border-[var(--color-accent)]/20 hover:bg-[var(--color-accent)] hover:text-white'
+                      )}
+                    >
+                      {selectedJobIds.includes(job.id) ? 'In Trip' : '+ Trip'}
+                    </button>
+                  </div>
+                </div>
               ))
             )}
           </div>
 
           {/* Create Trip Sheet Footer */}
-          <div className="p-3 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="p-3 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-2 shrink-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Input
-                placeholder="Trip Number (e.g., TS-2024-001)"
+                placeholder="Trip Number"
                 value={tripNumber}
                 onChange={(e) => setTripNumber(e.target.value)}
                 disabled={isCreating}
+                className="text-xs py-1.5"
               />
               <select
                 value={selectedDriverId || ''}
                 onChange={(e) => setSelectedDriverId(e.target.value ? Number(e.target.value) : null)}
                 disabled={isCreating || availableDrivers.length === 0}
-                className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 text-sm text-[var(--text-main)] focus:outline-none focus:border-[var(--color-accent)]"
+                className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-1.5 text-xs text-[var(--text-main)] shadow-[var(--neu-pressed)] focus:outline-none focus:border-[var(--color-accent)]"
               >
-                <option value="">Select Driver</option>
+                <option value="">Driver</option>
                 {availableDrivers.map(driver => (
                   <option key={driver.id} value={driver.id}>
-                    {driver.fullName} ({driver.vehicleReg})
+                    {driver.fullName}
                   </option>
                 ))}
               </select>
-              <div className="flex items-center justify-end gap-2">
-                <Button
-                  variant="outline"
-                  size="lg"
-                  onClick={createTestJobs}
-                  disabled={isCreating}
-                >
-                  <Plus className="h-4 w-4 mr-1.5" />
-                  Create Test Jobs
-                </Button>
-                <Button
-                  variant={selectedJobIds.length === 0 ? 'outline' : 'primary'}
-                  size="lg"
-                  disabled={isCreating || !tripNumber.trim() || !selectedDriverId || selectedJobIds.length === 0}
-                  onClick={handleCreateTripSheet}
-                  isLoading={isCreating}
-                >
-                  {isCreating ? 'Creating...' : `Create Trip Sheet (${selectedJobIds.length} jobs)`}
-                </Button>
-              </div>
             </div>
-            <p className="text-xs text-[var(--text-muted)] text-center">
-              Drag jobs from the queue to a trip sheet on the right, or select multiple and create a new trip sheet.
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={createTestJobs}
+                disabled={isCreating}
+                className="shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]"
+              >
+                <Plus className="h-3.5 w-3.5 mr-1" />
+                Test Jobs
+              </Button>
+              <Button
+                variant={selectedJobIds.length === 0 ? 'outline' : 'primary'}
+                size="sm"
+                disabled={isCreating || !tripNumber.trim() || !selectedDriverId || selectedJobIds.length === 0}
+                onClick={handleCreateTripSheet}
+                isLoading={isCreating}
+                className="shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]"
+              >
+                {isCreating ? 'Creating…' : `Create (${selectedJobIds.length})`}
+              </Button>
+            </div>
+            <p className="text-[9px] text-[var(--text-muted)] text-center mt-1">
+              Select jobs → pick driver → create trip sheet
             </p>
           </div>
         </div>
 
-        {/* Right: Open Trip Sheets */}
-        <div className="w-2/5 flex flex-col overflow-hidden bg-[var(--bg-surface)]">
-          <div className="p-3 border-b border-[var(--border-hairline)]">
-            <h2 className="text-sm font-semibold text-[var(--text-main)] flex items-center justify-between">
-              Open Trip Sheets ({openTripSheets?.length || 0})
-              <span className="text-xs text-[var(--text-muted)]">Drop jobs here</span>
-            </h2>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-3 space-y-3">
-            {openTripSheets?.length === 0 ? (
-              <EmptyState
-                message="No open trip sheets"
-                description="Create a new trip sheet from the queue on the left."
-                className="h-full flex flex-col justify-center"
-              />
-            ) : (
-              openTripSheets?.map(tripSheet => (
-                <TripSheetDropZone
-                  key={tripSheet.tripSheetId}
-                  tripSheet={tripSheet}
-                  onView={openTripSheetDetail}
-                  onDrop={(jobId) => {
-                    addJobsMutation.mutate({ tripSheetId: tripSheet.tripSheetId, jobIds: [jobId] });
-                  }}
-                />
-              ))
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Trip Sheet Detail Modal */}
-      {tripSheetToView && (
-        <TripSheetDetailModal
-          tripSheet={tripSheetToView}
-          onClose={() => setTripSheetToView(null)}
-        />
-      )}
-    </div>
-  );
-};
-
-// Draggable Job Card Component
-interface DraggableJobCardProps {
-  job: Job;
-  isSelected: boolean;
-  onSelect: (jobId: number, checked: boolean) => void;
-  onDragStart: (e: React.DragEvent) => void;
-}
-
-const DraggableJobCard: React.FC<DraggableJobCardProps> = ({ job, isSelected, onSelect, onDragStart }) => (
-  <div
-    draggable
-    onDragStart={onDragStart}
-    onClick={() => onSelect(job.id, !isSelected)}
-    className={cn(
-      'p-3 rounded-md border cursor-pointer transition-all',
-      isSelected
-        ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/5 ring-1 ring-[var(--color-accent)]'
-        : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--color-accent)]',
-      'shadow-xs'
-    )}
-  >
-    <div className="flex items-start gap-3">
-      <input
-        type="checkbox"
-        checked={isSelected}
-        onChange={(e) => onSelect(job.id, e.target.checked)}
-        className="mt-1 h-4 w-4 rounded border-[var(--border-hairline)] text-[var(--color-accent)] focus:ring-[var(--color-accent)]"
-      />
-      <GripVertical className="h-5 w-5 text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0" />
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-bold text-sm text-[var(--text-main)] tabular-nums">Job #{job.id}</span>
-          <div className="flex items-center gap-1.5">
-            <StatusBadge status={job.priority} size="sm" />
-            <StatusBadge status={job.status} size="sm" />
-          </div>
-        </div>
-        <div className="mt-1 space-y-1 text-xs text-[var(--text-muted)]">
-          <div className="flex items-center gap-1">
-            <Truck className="h-3.5 w-3.5 text-emerald-500" />
-            <span className="truncate">{job.pickupAddress}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <ArrowRight className="h-3.5 w-3.5 text-rose-500" />
-            <span className="truncate">{job.dropoffAddress}</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-);
-
-// Trip Sheet Drop Zone Component
-interface TripSheetDropZoneProps {
-  tripSheet: TripSheet;
-  onView: (tripSheet: TripSheet) => void;
-  onDrop: (jobId: number) => void;
-}
-
-const TripSheetDropZone: React.FC<TripSheetDropZoneProps> = ({ tripSheet, onView, onDrop }) => {
-  const [dragOver, setDragOver] = useState(false);
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    setDragOver(true);
-  };
-
-  const handleDragLeave = () => setDragOver(false);
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragOver(false);
-    const jobId = Number(e.dataTransfer.getData('jobId'));
-    if (jobId) onDrop(jobId);
-  };
-
-  const statusLabels = ['Created', 'InProgress', 'Returned', 'Complete', 'Cancelled'];
-
-  return (
-    <Card
-      className={cn(
-        'p-3 border-l-4 transition-colors',
-        dragOver ? 'border-l-[var(--color-accent)] bg-[var(--color-accent)]/5' : 'border-l-[var(--border-hairline)]'
-      )}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-    >
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <span className="font-bold text-sm text-[var(--text-main)]">{tripSheet.tripNumber}</span>
-          <StatusBadge status={statusLabels[tripSheet.status] as any} size="sm" />
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => onView(tripSheet)}
-          className="text-xs"
-        >
-          View
-        </Button>
-      </div>
-
-      <div className="space-y-1 text-xs text-[var(--text-muted)] mb-2">
-        <div className="flex items-center gap-1">
-          <Truck className="h-3.5 w-3.5" />
-          <span>{tripSheet.driverName}</span>
-        </div>
-        {tripSheet.dispatchDestinationCategory && (
-          <div className="flex items-center gap-1">
-            <span>Category:</span>
-            <span className="font-medium">{tripSheet.dispatchDestinationCategory}</span>
-          </div>
-        )}
-        <div className="flex items-center gap-1">
-          <span>Stops:</span>
-          <span className="font-medium">{tripSheet.items?.length || 0}</span>
-        </div>
-      </div>
-
-      {tripSheet.items && tripSheet.items.length > 0 && (
-        <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-          {tripSheet.items
-            .sort((a, b) => a.stopNumber - b.stopNumber)
-            .map(item => (
-              <div
-                key={item.tripSheetItemId}
-                className="flex items-center justify-between p-2 rounded bg-[var(--bg-page)] text-xs border border-[var(--border-hairline)]"
-              >
-                <div className="flex items-center gap-1.5">
-                  <span className="font-medium text-[var(--text-main)] w-6">{item.stopNumber}.</span>
-                  <span className="truncate max-w-[200px]">{item.job?.pickupAddress || 'Loading...'}</span>
-                </div>
-                <span className="text-[var(--text-muted)]">→ {item.job?.dropoffAddress || ''}</span>
-              </div>
-            ))}
-        </div>
-      )}
-
-      <div className="mt-2 pt-2 border-t border-[var(--border-hairline)] flex items-center justify-between text-[10px] text-[var(--text-muted)]">
-        <span>Drag jobs here to add</span>
-        <span>Created: {new Date(tripSheet.createdAt).toLocaleString()}</span>
-      </div>
-    </Card>
-  );
-};
-
-// Trip Sheet Detail Modal
-interface TripSheetDetailModalProps {
-  tripSheet: TripSheet;
-  onClose: () => void;
-}
-
-const TripSheetDetailModal: React.FC<TripSheetDetailModalProps> = ({ tripSheet, onClose }) => {
-  const statusLabels = ['Created', 'InProgress', 'Returned', 'Complete', 'Cancelled'];
-
-  return (
-    <div className="print-root fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-      <div className="print-manifest w-full max-w-3xl max-h-[90vh] bg-[var(--bg-surface)] rounded-lg border border-[var(--border-hairline)] overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-[var(--border-hairline)]">
-          <div>
-            <h2 className="text-lg font-bold text-[var(--text-main)]">{tripSheet.tripNumber}</h2>
-            <div className="flex items-center gap-2 mt-1 text-xs">
-              <StatusBadge status={statusLabels[tripSheet.status] as any} size="sm" />
-              <span className="text-[var(--text-muted)]">{tripSheet.driverName} • {tripSheet.items?.length || 0} stops</span>
+        {/* Right: Full-height Map (~68%) */}
+        <div className="flex-1 relative h-full bg-[var(--map-bg)] overflow-hidden">
+          <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]/90 px-2.5 py-1.5 flex items-center gap-2 shadow-[var(--neu-raised)] backdrop-blur-sm">
+              <span className="w-2 h-2 rounded-full bg-[var(--color-info)]" />
+              <span className="font-mono text-[10px] text-[var(--text-muted)]">Active Route:</span>
+              <span className="font-mono text-[10px] font-bold text-[var(--text-main)] tabular-nums" id="mapDistanceLabel">— km</span>
+              <span className="w-px h-3 bg-[var(--border-hairline)] mx-1" />
+              <span className="font-mono text-[10px] text-[var(--color-success)] tabular-nums" id="mapEtaLabel">— min</span>
             </div>
           </div>
-          <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close" className="print-hidden">
-            <X className="h-5 w-5" />
-          </Button>
-        </div>
 
-        {/* Content */}
-        <div className="print-content flex-1 overflow-y-auto p-4 space-y-4">
-          {/* Trip Info */}
-          <Card className="p-4">
-            <h3 className="text-sm font-semibold text-[var(--text-main)] mb-3">Trip Information</h3>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <span className="text-[var(--text-muted)]">Trip Number</span>
-                <p className="font-medium text-[var(--text-main)]">{tripSheet.tripNumber}</p>
+          <DriverMap
+            jobs={tripSheetJobs}
+            center={[-26.2041, 28.0473]}
+            zoom={12}
+            className="h-full w-full"
+          />
+        </div>
+      </div>
+
+      {/* Floating Bottom Drawer: Trip Sheet Builder */}
+      {isDrawerOpen && tripSheetToView && (
+        <div className="absolute bottom-3 left-3 right-3 z-50">
+          <Card raised className="rounded-xl p-3 shadow-[var(--neu-raised)] max-h-[48vh] flex flex-col border border-[var(--border-hairline)]">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-[var(--color-accent)]/15 text-[var(--color-accent)]">
+                  {tripSheetToView.tripNumber}
+                </span>
+                <span className="text-xs font-semibold text-[var(--text-main)]">Trip Sheet Builder</span>
+                <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">{tripSheetToView.items?.length || 0} stops</span>
               </div>
-              <div>
-                <span className="text-[var(--text-muted)]">Status</span>
-                <p className="font-medium text-[var(--text-main)]">{statusLabels[tripSheet.status]}</p>
+              <div className="flex items-center gap-2">
+                <select
+                  className="neu-inset text-xs rounded-lg px-2 py-1 outline-none font-medium shadow-[var(--neu-pressed)]"
+                  defaultValue={tripSheetToView.driverName}
+                  disabled
+                >
+                  <option>{tripSheetToView.driverName}</option>
+                </select>
+                <Button variant="outline" size="sm" onClick={() => reorderStopsMutation.mutate({
+                  id: tripSheetToView.tripSheetId,
+                  itemIdToStopNumber: Object.fromEntries(
+                    tripSheetToView.items.map((item, idx) => [item.tripSheetItemId, idx + 1])
+                  ),
+                })} disabled={!tripSheetToView.items.length}>
+                  Optimize Route
+                </Button>
+                <Button variant="primary" size="sm" onClick={() => departTripMutation.mutate(tripSheetToView.tripSheetId)} disabled={tripSheetToView.status !== 0}>
+                  Depart Trip
+                </Button>
               </div>
-              <div>
-                <span className="text-[var(--text-muted)]">Driver</span>
-                <p className="font-medium text-[var(--text-main)]">{tripSheet.driverName}</p>
-              </div>
-              <div>
-                <span className="text-[var(--text-muted)]">Category</span>
-                <p className="font-medium text-[var(--text-main)]">{tripSheet.dispatchDestinationCategory || 'N/A'}</p>
-              </div>
-              <div>
-                <span className="text-[var(--text-muted)]">Start Time</span>
-                <p className="font-medium text-[var(--text-main)]">{tripSheet.tripStartDateTime ? new Date(tripSheet.tripStartDateTime).toLocaleString() : 'Not started'}</p>
-              </div>
-              <div>
-                <span className="text-[var(--text-muted)]">End Time</span>
-                <p className="font-medium text-[var(--text-main)]">{tripSheet.tripEndDateTime ? new Date(tripSheet.tripEndDateTime).toLocaleString() : 'Not ended'}</p>
+            </div>
+
+            {/* Stop Strip */}
+            <div className="px-2 py-1 flex items-center gap-2 overflow-x-auto no-scrollbar mb-3">
+              {tripSheetToView.items?.length ? (
+                <>
+                  {tripSheetToView.items
+                    .sort((a, b) => a.stopNumber - b.stopNumber)
+                    .map((item, idx) => (
+                      <>
+                        <div
+                          key={item.tripSheetItemId}
+                          className="shrink-0 flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs shadow-[var(--neu-raised-sm)] border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
+                        >
+                          <span className="w-5 h-5 rounded-full bg-[var(--color-accent)] text-white font-mono text-[10px] font-bold flex items-center justify-center">
+                            {idx + 1}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <div className="font-mono text-[11px] font-bold leading-none text-[var(--text-main)]">{item.job?.pickupAddress}</div>
+                            <div className="text-[10px] leading-tight mt-0.5 text-[var(--text-muted)] truncate">{item.job?.dropoffAddress}</div>
+                          </div>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeJobMutation.mutate({ tripSheetId: tripSheetToView.tripSheetId, jobId: item.jobId });
+                            }}
+                            className="ml-1 opacity-40 hover:opacity-100 hover:text-[var(--color-danger)]"
+                            title="Remove job"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                        {idx < tripSheetToView.items.length - 1 && (
+                          <div key={`arrow-${idx}`} className="w-3 h-3 shrink-0 opacity-40">
+                            <ChevronRight className="w-3 h-3" />
+                          </div>
+                        )}
+                      </>
+                    ))}
+                </>
+              ) : (
+                <div className="text-xs py-1 text-[var(--text-muted)]">No stops yet — add jobs from the queue.</div>
+              )}
+            </div>
+
+            {/* Actions */}
+            <div className="border-t border-[var(--border-hairline)] pt-3 flex items-center justify-between gap-2">
+              <span className="text-[9px] text-[var(--text-muted)] font-mono">
+                {tripSheetToView.items?.length || 0} stop{tripSheetToView.items?.length !== 1 ? 's' : ''} • {tripSheetToView.driverName}
+              </span>
+              <div className="flex items-center gap-1">
+                <Button variant="outline" size="sm" onClick={() => completeTripMutation.mutate(tripSheetToView.tripSheetId)} disabled={tripSheetToView.status !== 1}>
+                  Complete
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => cancelTripMutation.mutate(tripSheetToView.tripSheetId)}>
+                  Cancel
+                </Button>
+                <Button variant="danger" size="sm" onClick={() => deleteTripMutation.mutate(tripSheetToView.tripSheetId)}>
+                  Delete
+                </Button>
               </div>
             </div>
           </Card>
-
-          {/* Stops */}
-          <Card>
-            <div className="p-4 border-b border-[var(--border-hairline)]">
-              <h3 className="text-sm font-semibold text-[var(--text-main)]">Stops ({tripSheet.items?.length || 0})</h3>
-            </div>
-            <div className="divide-y divide-[var(--border-hairline)]">
-              {tripSheet.items?.sort((a, b) => a.stopNumber - b.stopNumber).map(item => (
-                <div key={item.tripSheetItemId} className="p-4 flex items-center gap-3">
-                  <div className="flex-shrink-0 w-8 h-8 rounded-full bg-[var(--color-accent)]/10 flex items-center justify-center text-[var(--color-accent)] font-bold text-sm">
-                    {item.stopNumber}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 text-xs">
-                      <span className="text-[var(--text-muted)]">Pickup:</span>
-                      <span className="font-medium text-[var(--text-main)] truncate">{item.job?.pickupAddress}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-xs mt-0.5">
-                      <span className="text-[var(--text-muted)]">Dropoff:</span>
-                      <span className="font-medium text-[var(--text-main)] truncate">{item.job?.dropoffAddress}</span>
-                    </div>
-                    {item.nonTicketDescription && (
-                      <div className="text-xs text-[var(--text-muted)] mt-1">{item.nonTicketDescription}</div>
-                    )}
-                  </div>
-                  {item.job && (
-                    <StatusBadge status={item.job.status} size="sm" />
-                  )}
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          {/* Actions */}
-          <div className="print-hidden flex items-center justify-end gap-2 p-4 border-t border-[var(--border-hairline)]">
-            <Button variant="outline" size="sm" onClick={onClose}>Close</Button>
-            <Button variant="primary" size="sm" onClick={() => window.print()}>
-              <Printer className="h-3.5 w-3.5 mr-1.5" />
-              Print Manifest
-            </Button>
-          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

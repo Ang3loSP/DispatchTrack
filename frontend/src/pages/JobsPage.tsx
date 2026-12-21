@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { jobsApi, driversApi } from '../api/endpoints';
 import type { Job, JobStatus, JobPriority, CreateJobInput } from '../types';
-import { Card } from '../components/ui/Card';
+import { cn } from '../utils/cn';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { StatusBadge } from '../components/ui/StatusBadge';
@@ -39,7 +39,6 @@ export const JobsPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // URL state
   const statusFilter = (searchParams.get('status') as JobStatus | 'All') || 'All';
   const pageParam = parseInt(searchParams.get('page') || '1', 10);
   const selectedJobIdParam = searchParams.get('jobId');
@@ -51,15 +50,14 @@ export const JobsPage: React.FC = () => {
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [selectedDriverId, setSelectedDriverId] = useState<number | ''>('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(!!selectedJobId);
 
-  // Create Job Form State
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(isCreateOpenParam);
   const [newPickup, setNewPickup] = useState('');
   const [newDropoff, setNewDropoff] = useState('');
   const [newPriority, setNewPriority] = useState<JobPriority>('Normal');
   const [newNotes, setNewNotes] = useState('');
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(isCreateOpenParam);
 
-  // Fetch Jobs
   const { data: pagedJobs, isLoading, isFetching } = useQuery({
     queryKey: ['jobs', statusFilter, pageParam],
     queryFn: () =>
@@ -70,7 +68,6 @@ export const JobsPage: React.FC = () => {
       }),
   });
 
-  // Fetch Single Job Detail for Drawer
   const { data: jobDetail } = useQuery({
     queryKey: ['jobDetail', selectedJobId],
     queryFn: () => (selectedJobId ? jobsApi.getJob(selectedJobId) : null),
@@ -83,47 +80,37 @@ export const JobsPage: React.FC = () => {
       ? pagedJobs.items.find((j) => j.id === selectedJobId) || null
       : null);
 
-  // Fetch Drivers for assignment
   const { data: drivers } = useQuery({
     queryKey: ['drivers'],
     queryFn: driversApi.getDrivers,
   });
 
-  // SignalR real-time updates
   useEffect(() => {
     const signalR = getSignalR();
     if (!signalR) return;
 
     const setupSignalR = async () => {
       await signalR.startJobHub(
-        // onJobStatusChanged
-        (jobId, status) => {
-          console.log('Job status changed:', jobId, status);
+        (_jobId: number, _status: string) => {
+          queryClient.invalidateQueries({ queryKey: ['jobs'] });
+          queryClient.invalidateQueries({ queryKey: ['jobDetail', _jobId] });
+          queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+        },
+        (jobId: number) => {
           queryClient.invalidateQueries({ queryKey: ['jobs'] });
           queryClient.invalidateQueries({ queryKey: ['jobDetail', jobId] });
           queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
         },
-        // onJobAssigned
-        (jobId) => {
-          queryClient.invalidateQueries({ queryKey: ['jobs'] });
-          queryClient.invalidateQueries({ queryKey: ['jobDetail', jobId] });
-          queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
-        },
-        // onJobCreated
         () => {
           queryClient.invalidateQueries({ queryKey: ['jobs'] });
           queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
         },
-        // onCountsChanged
         () => {
           queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
         }
       );
 
-      // Join dispatcher group for all updates
       await signalR.joinDispatcherGroup();
-
-      // If a specific job is selected, join its group
       if (selectedJobId) {
         await signalR.joinJobGroup(selectedJobId);
       }
@@ -139,7 +126,6 @@ export const JobsPage: React.FC = () => {
     };
   }, [queryClient, selectedJobId]);
 
-  // Mutations
   const createJobMutation = useMutation({
     mutationFn: (input: CreateJobInput) => jobsApi.createJob(input),
     onSuccess: () => {
@@ -216,6 +202,7 @@ export const JobsPage: React.FC = () => {
       prev.set('jobId', job.id.toString());
       return prev;
     });
+    setDrawerOpen(true);
   };
 
   const closeJobDetail = () => {
@@ -224,6 +211,7 @@ export const JobsPage: React.FC = () => {
       prev.delete('jobId');
       return prev;
     });
+    setDrawerOpen(false);
   };
 
   const handleCreateSubmit = (e: React.FormEvent) => {
@@ -232,7 +220,7 @@ export const JobsPage: React.FC = () => {
 
     createJobMutation.mutate({
       pickupAddress: newPickup,
-      pickupLat: -26.2041, // default Cape Town / Johannesburg seed coords
+      pickupLat: -26.2041,
       pickupLng: 28.0473,
       dropoffAddress: newDropoff,
       dropoffLat: -26.1952,
@@ -248,7 +236,6 @@ export const JobsPage: React.FC = () => {
     assignJobMutation.mutate({ jobId: selectedJob.id, driverId: Number(selectedDriverId) });
   };
 
-  // Filter items locally by search query if typed
   const filteredJobs = pagedJobs?.items?.filter((j) => {
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
@@ -263,29 +250,12 @@ export const JobsPage: React.FC = () => {
   const totalPages = pagedJobs ? Math.ceil(pagedJobs.totalCount / pagedJobs.pageSize) : 1;
 
   return (
-    <div className="space-y-6">
-      {/* Top Header & New Job Action */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-[var(--text-main)]">
-            Dispatch & Delivery Orders
-          </h2>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            Manage route lifecycles, assign drivers, and monitor delivery progress
-          </p>
-        </div>
-        <Button onClick={() => setIsCreateModalOpen(true)} size="sm">
-          <Plus className="h-4 w-4 mr-1" />
-          Create Job
-        </Button>
-      </div>
-
-      {/* Filter and Search Bar */}
-      <Card className="p-4 space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* Status Chips */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-semibold text-[var(--text-muted)] mr-1 flex items-center gap-1">
+    <div className="h-full flex flex-col overflow-hidden">
+      {/* Sticky Filter Bar */}
+      <div className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--neu-raised-sm)] z-10">
+        <div className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mr-2 flex items-center gap-1">
               <Filter className="h-3 w-3" />
               Status:
             </span>
@@ -293,11 +263,12 @@ export const JobsPage: React.FC = () => {
               <button
                 key={s}
                 onClick={() => handleFilterChange(s)}
-                className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-page)] ${
+                className={cn(
+                  'rounded-full border px-2.5 py-1 text-[10px] font-medium transition-all shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]',
                   statusFilter === s
-                    ? 'bg-[var(--color-accent)] text-white'
-                    : 'bg-[var(--border-hairline)] text-[var(--text-muted)] hover:bg-[var(--color-accent)] hover:text-white'
-                }`}
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-accent)] shadow-[var(--neu-pressed)]'
+                    : 'border-[var(--border-hairline)] text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-main)]'
+                )}
               >
                 {s === 'InTransit' ? 'In Transit' : s}
               </button>
@@ -308,33 +279,33 @@ export const JobsPage: React.FC = () => {
                   handleFilterChange('All');
                   setSearchQuery('');
                 }}
-                className="rounded-full px-2.5 py-1 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-page)]"
+                className="rounded-full border px-2.5 py-1 text-[10px] font-medium text-[var(--text-muted)] border-[var(--border-hairline)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-main)] transition-colors shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]"
               >
                 Clear filters
               </button>
             )}
           </div>
 
-          {/* Search box */}
-          <div className="relative w-full md:w-64">
-            <label htmlFor="job-search" className="sr-only">
-              Search jobs
-            </label>
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[var(--text-muted)]" />
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--text-muted)]" />
             <input
               type="text"
-              id="job-search"
               placeholder="Filter by ID or address..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-page)] pl-8 pr-3 py-1.5 text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--color-accent)]"
+              className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] pl-8 pr-3 py-1.5 text-xs text-[var(--text-main)] shadow-[var(--neu-pressed)] focus:outline-none focus:border-[var(--color-accent)]"
             />
           </div>
-        </div>
-      </Card>
 
-      {/* Jobs Table */}
-      <Card className="p-0 overflow-hidden">
+          <Button onClick={() => setIsCreateModalOpen(true)} size="sm">
+            <Plus className="h-3.5 w-3.5 mr-1.5" />
+            Create Job
+          </Button>
+        </div>
+      </div>
+
+      {/* Data Table */}
+      <div className="flex-1 overflow-auto">
         {isLoading ? (
           <div className="p-6 space-y-3">
             <Skeleton variant="table-row" />
@@ -356,16 +327,16 @@ export const JobsPage: React.FC = () => {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-[var(--bg-page)] dark:bg-[var(--bg-surface)]/60 border-b border-[var(--border-hairline)] text-[var(--text-muted)] uppercase tracking-wider font-semibold">
+            <table className="w-full text-left text-[10px] border-collapse min-w-[820px]">
+              <thead className="sticky top-0 z-10 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)] uppercase tracking-wider font-semibold shadow-[var(--neu-raised-sm)]">
                 <tr>
-                  <th className="px-5 py-3">ID</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3">Priority</th>
-                  <th className="px-5 py-3">Pickup</th>
-                  <th className="px-5 py-3">Dropoff</th>
-                  <th className="px-5 py-3">Assigned Driver</th>
-                  <th className="px-5 py-3 text-right">Created</th>
+                  <th className="px-4 py-2.5">Job ID</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5">Priority</th>
+                  <th className="px-4 py-2.5">Route</th>
+                  <th className="px-4 py-2.5">Customer</th>
+                  <th className="px-4 py-2.5">Assigned Driver</th>
+                  <th className="px-4 py-2.5 text-right">Created</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-hairline)]">
@@ -382,30 +353,41 @@ export const JobsPage: React.FC = () => {
                     tabIndex={0}
                     role="button"
                     aria-label={`View details for Job #${job.id}`}
-                    className="hover:bg-[var(--bg-page)] dark:hover:bg-[var(--border-hairline)] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-inset"
+                    className="cursor-pointer transition-colors hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-inset"
                   >
-                    <td className="px-5 py-3.5 font-semibold text-[var(--text-main)] tabular-nums">
+                    <td className="px-4 py-3 font-mono font-bold text-[var(--color-accent)] tabular-nums">
                       #{job.id}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3">
                       <StatusBadge status={job.status} size="sm" />
                     </td>
-                    <td className="px-5 py-3.5">
-                      <StatusBadge status={job.priority} size="sm" />
+                    <td className="px-4 py-3 font-mono text-[10px]">
+                      <span className={cn(
+                        'font-medium',
+                        job.priority === 'High' ? 'text-[var(--color-warning)]' :
+                        job.priority === 'Low' ? 'text-[var(--color-info)]' :
+                        'text-[var(--text-main)]'
+                      )}>
+                        {job.priority}
+                      </span>
                     </td>
-                    <td className="px-5 py-3.5 max-w-xs truncate text-[var(--text-main)] font-medium">
-                      {job.pickupAddress}
+                    <td className="px-4 py-3 max-w-[200px] truncate">
+                      <div className="font-medium text-[var(--text-main)]">{job.pickupAddress}</div>
+                      <div className="text-[9px] text-[var(--text-muted)] mt-0.5">
+                        <span className="text-[var(--text-muted)] mx-0.5">→</span>
+                        <span className="text-[var(--text-muted)]">{job.dropoffAddress}</span>
+                      </div>
                     </td>
-                    <td className="px-5 py-3.5 max-w-xs truncate text-[var(--text-muted)]">
-                      {job.dropoffAddress}
+                    <td className="px-4 py-3 text-[var(--text-muted)] truncate max-w-xs">
+                      {job.assignedDriver ? job.assignedDriver.fullName : '—'}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3">
                       {job.assignedDriver ? (
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-medium text-[var(--text-main)]">
+                        <div className="flex items-center gap-1">
+                          <span className="font-medium text-[var(--text-main)] tabular-nums">
                             {job.assignedDriver.fullName}
                           </span>
-                          <span className="text-[10px] text-[var(--text-muted)] tabular-nums">
+                          <span className="text-[9px] text-[var(--text-muted)] tabular-nums">
                             ({job.assignedDriver.vehicleReg})
                           </span>
                         </div>
@@ -413,7 +395,7 @@ export const JobsPage: React.FC = () => {
                         <span className="italic text-[var(--text-muted)]">Unassigned</span>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 text-right text-[var(--text-muted)] tabular-nums">
+                    <td className="px-4 py-3 text-right text-[var(--text-muted)] tabular-nums">
                       {new Date(job.createdAt).toLocaleDateString([], {
                         month: 'short',
                         day: 'numeric',
@@ -426,25 +408,24 @@ export const JobsPage: React.FC = () => {
           </div>
         )}
 
-        {/* Pagination footer */}
         {pagedJobs && pagedJobs.totalCount > 0 && (
-          <div className="flex items-center justify-between border-t border-[var(--border-hairline)] px-5 py-3 bg-[var(--bg-surface)]">
-            <p className="text-xs text-[var(--text-muted)]">
-              Showing <span className="font-semibold tabular-nums">{filteredJobs?.length}</span> of{' '}
-              <span className="font-semibold tabular-nums">{pagedJobs.totalCount}</span> jobs
+          <div className="flex items-center justify-between border-t border-[var(--border-hairline)] px-4 py-2.5 bg-[var(--bg-surface)] shadow-[var(--neu-raised-sm)]">
+            <p className="text-[10px] text-[var(--text-muted)]">
+              Showing <span className="font-semibold tabular-nums text-[var(--text-main)]">{filteredJobs?.length}</span> of{' '}
+              <span className="font-semibold tabular-nums text-[var(--text-main)]">{pagedJobs.totalCount}</span> jobs
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <Button
                 variant="outline"
                 size="sm"
                 disabled={pageParam <= 1 || isFetching}
                 onClick={() => handlePageChange(pageParam - 1)}
                 aria-label="Previous page"
-                className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-page)]"
+                className="shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]"
               >
-                <ChevronLeft className="h-4 w-4" />
+                <ChevronLeft className="h-3.5 w-3.5" />
               </Button>
-              <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
+              <span className="text-[10px] font-medium text-[var(--text-muted)] tabular-nums">
                 Page {pageParam} of {totalPages}
               </span>
               <Button
@@ -453,79 +434,70 @@ export const JobsPage: React.FC = () => {
                 disabled={pageParam >= totalPages || isFetching}
                 onClick={() => handlePageChange(pageParam + 1)}
                 aria-label="Next page"
-                className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-page)]"
+                className="shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]"
               >
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
         )}
-      </Card>
+      </div>
 
-      {/* Job Detail Drawer */}
+      {/* Slide-Over Detail Drawer */}
       <Drawer
-        isOpen={!!selectedJob}
+        isOpen={drawerOpen && !!selectedJob}
         onClose={closeJobDetail}
-        title={selectedJob ? `Job #${selectedJob.id} Details` : ''}
-        subtitle="Full job manifest, driver assignments, and status transitions"
+        title={selectedJob ? `Job #${selectedJob.id}` : ''}
+        subtitle="Full job manifest & status transitions"
+        width="w-[420px]"
       >
         {selectedJob && (
-          <div className="space-y-6 text-xs">
-            {/* Action error banner */}
+          <div className="space-y-5 text-[11px]">
             {actionError && (
-              <div className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 p-2.5 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
-                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-400">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                 <span>{actionError}</span>
               </div>
             )}
 
-            {/* Badges strip */}
-            <div className="flex items-center justify-between pb-4 border-b border-[var(--border-hairline)]">
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--border-hairline)]">
               <div className="flex items-center gap-2">
                 <StatusBadge status={selectedJob.status} />
                 <StatusBadge status={selectedJob.priority} />
               </div>
-              <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
+              <span className="font-mono text-[9px] text-[var(--text-muted)] tabular-nums">
                 Version: {selectedJob.version}
               </span>
             </div>
 
-            {/* Locations */}
-            <div className="space-y-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-4">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5 text-emerald-500" />
-                  Pickup Location
-                </p>
-                <p className="text-sm font-semibold text-[var(--text-main)] mt-1">
-                  {selectedJob.pickupAddress}
-                </p>
-                <p className="text-[10px] text-[var(--text-muted)] mt-0.5 tabular-nums">
-                  Coordinates: {selectedJob.pickupLat}, {selectedJob.pickupLng}
-                </p>
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)]/50 p-3 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5 text-[var(--color-success)]" />
+                <span className="font-semibold text-[var(--text-muted)] uppercase tracking-wider">Pickup</span>
+              </div>
+              <div className="font-medium text-[var(--text-main)]">{selectedJob.pickupAddress}</div>
+              <div className="font-mono text-[9px] text-[var(--text-muted)] tabular-nums">
+                {selectedJob.pickupLat.toFixed(5)}, {selectedJob.pickupLng.toFixed(5)}
               </div>
 
-              <div className="border-t border-[var(--border-hairline)] pt-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5 text-rose-500" />
-                  Dropoff Location
-                </p>
-                <p className="text-sm font-semibold text-[var(--text-main)] mt-1">
-                  {selectedJob.dropoffAddress}
-                </p>
-                <p className="text-[10px] text-[var(--text-muted)] mt-0.5 tabular-nums">
-                  Coordinates: {selectedJob.dropoffLat}, {selectedJob.dropoffLng}
-                </p>
+              <div className="border-t border-[var(--border-hairline)] pt-2">
+                <div className="flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 text-[var(--color-danger)]" />
+                  <span className="font-semibold text-[var(--text-muted)] uppercase tracking-wider">Dropoff</span>
+                </div>
+                <div className="font-medium text-[var(--text-main)]">{selectedJob.dropoffAddress}</div>
+                <div className="font-mono text-[9px] text-[var(--text-muted)] tabular-nums">
+                  {selectedJob.dropoffLat.toFixed(5)}, {selectedJob.dropoffLng.toFixed(5)}
+                </div>
               </div>
             </div>
 
-            {/* Driver Assignment Section */}
-            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-4 space-y-3">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)]/50 p-3 space-y-3">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1">
-                  <UserCheck className="h-3.5 w-3.5" />
+                <span className="font-semibold text-[var(--text-muted)] uppercase tracking-wider flex items-center gap-1">
+                  <UserCheck className="h-3 w-3" />
                   Assigned Driver
-                </p>
+                </span>
                 {selectedJob.status === 'Pending' && (
                   <Button
                     size="sm"
@@ -554,25 +526,22 @@ export const JobsPage: React.FC = () => {
               </div>
 
               {selectedJob.assignedDriver ? (
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between pt-1">
                   <div>
-                    <p className="font-semibold text-sm text-[var(--text-main)]">
-                      {selectedJob.assignedDriver.fullName}
-                    </p>
-                    <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                    <p className="font-medium text-[var(--text-main)]">{selectedJob.assignedDriver.fullName}</p>
+                    <p className="text-[9px] text-[var(--text-muted)] tabular-nums">
                       Vehicle: {selectedJob.assignedDriver.vehicleReg}
                     </p>
                   </div>
                 </div>
               ) : (
-                <p className="text-xs text-[var(--text-muted)] italic">No driver assigned yet.</p>
+                <p className="text-[10px] text-[var(--text-muted)] italic">No driver assigned yet.</p>
               )}
             </div>
 
-            {/* Notes */}
             {selectedJob.notes && (
-              <div className="rounded-lg border border-[var(--border-hairline)] p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <div className="rounded-lg border border-[var(--border-hairline)] p-3">
+                <p className="font-semibold text-[var(--text-muted)] uppercase tracking-wider text-[9px]">
                   Delivery Instructions & Notes
                 </p>
                 <p className="text-xs text-[var(--text-main)] mt-1 whitespace-pre-wrap">
@@ -581,17 +550,20 @@ export const JobsPage: React.FC = () => {
               </div>
             )}
 
-            {/* Timestamps */}
-            <div className="border-t border-[var(--border-hairline)] pt-4 space-y-1 text-[11px] text-[var(--text-muted)]">
+            <div className="border-t border-[var(--border-hairline)] pt-3 space-y-1 text-[9px] text-[var(--text-muted)]">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1">
                   <Clock className="h-3 w-3" /> Created:
                 </span>
-                <span className="tabular-nums">{new Date(selectedJob.createdAt).toUTCString()}</span>
+                <span className="font-mono tabular-nums text-[var(--text-main)]">
+                  {new Date(selectedJob.createdAt).toUTCString()}
+                </span>
               </div>
               <div className="flex items-center justify-between">
                 <span>Last Updated:</span>
-                <span className="tabular-nums">{new Date(selectedJob.updatedAt).toUTCString()}</span>
+                <span className="font-mono tabular-nums text-[var(--text-main)]">
+                  {new Date(selectedJob.updatedAt).toUTCString()}
+                </span>
               </div>
             </div>
           </div>
@@ -603,18 +575,18 @@ export const JobsPage: React.FC = () => {
         isOpen={isAssignModalOpen}
         onClose={() => setIsAssignModalOpen(false)}
         title="Assign Driver"
-        subtitle={`Select an available driver for Job #${selectedJob?.id}`}
+        subtitle={`Select a fleet driver for Job #${selectedJob?.id}`}
       >
-        <form onSubmit={handleAssignSubmit} className="space-y-4 text-xs">
+        <form onSubmit={handleAssignSubmit} className="space-y-4 text-[11px]">
           <div>
-            <label className="block font-medium text-[var(--text-muted)] mb-1">
+            <label className="block font-medium text-[var(--text-muted)] mb-1.5">
               Select Fleet Driver
             </label>
             <select
               value={selectedDriverId}
               onChange={(e) => setSelectedDriverId(e.target.value ? Number(e.target.value) : '')}
               required
-              className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-main)] focus:outline-none focus:border-[var(--color-accent)]"
+              className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-main)] shadow-[var(--neu-pressed)] focus:outline-none focus:border-[var(--color-accent)]"
             >
               <option value="">-- Choose a driver --</option>
               {drivers?.map((driver) => {
@@ -626,12 +598,12 @@ export const JobsPage: React.FC = () => {
                 );
               })}
             </select>
-            <p className="text-[11px] text-[var(--text-muted)] mt-1">
-              Note: Offline drivers cannot be assigned per dispatch policy rules.
+            <p className="text-[9px] text-[var(--text-muted)] mt-1">
+              Offline drivers cannot be assigned per dispatch policy.
             </p>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-4 border-t border-[var(--border-hairline)]">
+          <div className="flex items-center justify-end gap-1.5 pt-3 border-t border-[var(--border-hairline)]">
             <Button
               type="button"
               variant="outline"
@@ -645,6 +617,7 @@ export const JobsPage: React.FC = () => {
               size="sm"
               disabled={selectedDriverId === ''}
               isLoading={assignJobMutation.isPending}
+              className="shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]"
             >
               Confirm Assignment
             </Button>
@@ -657,9 +630,9 @@ export const JobsPage: React.FC = () => {
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         title="Create New Delivery Job"
-        subtitle="Enter the pickup and dropoff coordinates and priority"
+        subtitle="Enter pickup and dropoff details"
       >
-        <form onSubmit={handleCreateSubmit} className="space-y-4">
+        <form onSubmit={handleCreateSubmit} className="space-y-4 text-[11px]">
           <Input
             label="Pickup Address"
             placeholder="e.g. 14 Logistics Way, Industrial Park"
@@ -683,7 +656,7 @@ export const JobsPage: React.FC = () => {
             <select
               value={newPriority}
               onChange={(e) => setNewPriority(e.target.value as JobPriority)}
-              className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm text-[var(--text-main)] focus:outline-none focus:border-[var(--color-accent)]"
+              className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-1.5 text-sm text-[var(--text-main)] shadow-[var(--neu-pressed)] focus:outline-none focus:border-[var(--color-accent)]"
             >
               <option value="Low">Low</option>
               <option value="Normal">Normal</option>
@@ -700,11 +673,11 @@ export const JobsPage: React.FC = () => {
               placeholder="Gate code, loading dock number, recipient instructions..."
               value={newNotes}
               onChange={(e) => setNewNotes(e.target.value)}
-              className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--color-accent)]"
+              className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-1.5 text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] shadow-[var(--neu-pressed)] focus:outline-none focus:border-[var(--color-accent)]"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-4 border-t border-[var(--border-hairline)]">
+          <div className="flex items-center justify-end gap-1.5 pt-3 border-t border-[var(--border-hairline)]">
             <Button
               type="button"
               variant="outline"

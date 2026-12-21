@@ -102,7 +102,10 @@ export const DriverMap: React.FC<DriverMapProps> = ({
       zoom={zoom}
       zoomControl={true}
       scrollWheelZoom={true}
-      className={cn('rounded-lg border border-[var(--border-hairline)]', className)}
+      className={cn(
+        'rounded-xl border border-[var(--border-hairline)] shadow-[var(--neu-raised)] bg-[var(--map-bg)]',
+        className
+      )}
       style={{ height: '100%', width: '100%', minHeight: '400px' }}
     >
       <TileLayer

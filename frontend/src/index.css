@@ -5,24 +5,33 @@
 @import "@fontsource/inter/700.css";
 
 :root {
-  --bg-page: #D6EAF8;
+  --bg-page: #F8FAFC;
   --bg-surface: #FFFFFF;
-  --border-hairline: #B3D4F0;
-  --text-main: #0A0E17;
-  --text-muted: #3D5A7A;
+  --bg-elevated: #F1F5F9;
+  --border-hairline: #E2E8F0;
+  --text-main: #0F172A;
+  --text-muted: #64748B;
   --color-accent: #FF4D00;
   --color-accent-hover: #E63E00;
   --color-success: #059669;
   --color-warning: #D97706;
   --color-danger: #DC2626;
   --color-info: #0284C7;
+
+  --neu-raised: 5px 5px 12px rgba(15, 23, 42, 0.08), -4px -4px 10px rgba(255, 255, 255, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --neu-raised-sm: 3px 3px 7px rgba(15, 23, 42, 0.07), -2px -2px 6px rgba(255, 255, 255, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --neu-pressed: inset 3px 3px 6px rgba(15, 23, 42, 0.08), inset -3px -3px 6px rgba(255, 255, 255, 0.85);
+
+  --map-bg: #EEF2F6;
+  --map-grid: rgba(15, 23, 42, 0.06);
 }
 
 .dark {
   --bg-page: #0A0E17;
   --bg-surface: #111318;
+  --bg-elevated: #161A22;
   --border-hairline: #1E252D;
-  --text-main: #D6EAF8;
+  --text-main: #E2E8F0;
   --text-muted: #8B9CB3;
   --color-accent: #FF5A3D;
   --color-accent-hover: #FF765D;
@@ -30,6 +39,13 @@
   --color-warning: #FBBF24;
   --color-danger: #F87171;
   --color-info: #38BDF8;
+
+  --neu-raised: 5px 5px 12px rgba(0, 0, 0, 0.55), -3px -3px 8px rgba(255, 255, 255, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --neu-raised-sm: 3px 3px 7px rgba(0, 0, 0, 0.5), -2px -2px 5px rgba(255, 255, 255, 0.025), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --neu-pressed: inset 3px 3px 7px rgba(0, 0, 0, 0.5), inset -2px -2px 5px rgba(255, 255, 255, 0.03);
+
+  --map-bg: #080C14;
+  --map-grid: rgba(56, 189, 248, 0.05);
 }
 
 body {
@@ -43,7 +59,92 @@ body {
   min-height: 100vh;
 }
 
-/* Trip sheet manifest printing: the modal is the printable document. */
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-hairline);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Focus rings */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Animated route dash */
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+.route-animated {
+  stroke-dasharray: 8 6;
+  animation: dashFlow 1.1s linear infinite;
+}
+
+/* Driver pulse ring */
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+.driver-pulse {
+  transform-origin: center;
+  animation: pulseRing 2.2s ease-out infinite;
+}
+
+/* Toast enter */
+@keyframes toastIn {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.toast-enter {
+  animation: toastIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Hide scrollbar helper */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Tabular numerals for stable numeric rendering */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Trip sheet manifest printing */
 @media print {
   @page {
     margin: 12mm;
@@ -53,7 +154,6 @@ body {
     background: #fff;
   }
 
-  /* Hide the app shell and dialog chrome; only the manifest paints. */
   #root {
     visibility: hidden;
   }
@@ -88,8 +188,16 @@ body {
     display: none !important;
   }
 
-  /* Keep each stop on one page. */
   .print-content .divide-y > * {
     break-inside: avoid;
+  }
+
+  .neu-raised,
+  .neu-raised-sm,
+  .neu-pressed,
+  .shadow-2xl,
+  .shadow-lg {
+    box-shadow: none !important;
+    border: 1px solid #000 !important;
   }
 }

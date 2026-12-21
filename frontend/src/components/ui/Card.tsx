@@ -4,14 +4,17 @@ import { cn } from '../../utils/cn';
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
   interactive?: boolean;
+  raised?: boolean;
 }
 
-export const Card = ({ className, children, interactive = false, ...props }: CardProps) => {
+export const Card = ({ className, children, interactive = false, raised = true, ...props }: CardProps) => {
   return (
     <div
       className={cn(
-        'rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 transition-colors',
-        interactive && 'cursor-pointer hover:border-zinc-400 dark:hover:border-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-page)]',
+        'rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] transition-all duration-200',
+        raised && 'shadow-[var(--neu-raised)] active:shadow-[var(--neu-pressed)]',
+        interactive &&
+          'cursor-pointer hover:border-[var(--color-accent)]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-page)]',
         className
       )}
       {...props}

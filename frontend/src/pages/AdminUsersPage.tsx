@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { driversApi, usersApi, demoApi } from '../api/endpoints';
 import type { CreateUserInput, UserRole } from '../types';
-import { Card, CardHeader, CardTitle } from '../components/ui/Card';
+import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { StatusBadge } from '../components/ui/StatusBadge';
@@ -90,141 +90,142 @@ export const AdminUsersPage: React.FC = () => {
     }
   };
 
+  const roleConfigs: Record<UserRole, { icon: React.FC<any>; color: string; desc: string }> = {
+    Admin: { icon: Shield, color: 'text-[var(--color-accent)]', desc: 'Full system control, account creation, and demo database state management.' },
+    Dispatcher: { icon: UserPlus, color: 'text-[var(--color-info)]', desc: 'Create delivery jobs, optimize routes, and assign jobs to fleet drivers.' },
+    Driver: { icon: Truck, color: 'text-[var(--color-success)]', desc: 'Mobile-optimized portal to execute delivery stop transitions in real time.' },
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="h-full flex flex-col overflow-hidden">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-[var(--text-main)]">
-            User & Fleet Administration
-          </h2>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            Provision staff accounts, inspect driver fleet status, and manage demo reset utilities
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleReset}
-            isLoading={resetMutation.isPending}
-            className="text-xs"
-          >
-            <RotateCcw className="h-3.5 w-3.5 mr-1" />
-            Reset Seed Data
-          </Button>
-          <Button size="sm" onClick={() => setIsModalOpen(true)}>
-            <UserPlus className="h-4 w-4 mr-1" />
-            Add Account
-          </Button>
-        </div>
-      </div>
-
-      {feedback && (
-        <div
-          className={`flex items-start gap-2 rounded-md p-3 text-xs border ${
-            feedback.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300'
-              : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300'
-          }`}
-        >
-          {feedback.type === 'success' ? (
-            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-          ) : (
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-          )}
-          <span>{feedback.message}</span>
-        </div>
-      )}
-
-      {/* Role explanation cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="p-4 space-y-2">
-          <div className="flex items-center gap-2 font-semibold text-xs text-[var(--text-main)]">
-            <Shield className="h-4 w-4 text-[var(--color-accent)]" />
-            <span>Admin</span>
-          </div>
-          <p className="text-xs text-[var(--text-muted)]">
-            Full system control, account creation, and demo database state management.
-          </p>
-        </Card>
-
-        <Card className="p-4 space-y-2">
-          <div className="flex items-center gap-2 font-semibold text-xs text-[var(--text-main)]">
-            <UserPlus className="h-4 w-4 text-sky-500" />
-            <span>Dispatcher</span>
-          </div>
-          <p className="text-xs text-[var(--text-muted)]">
-            Create delivery jobs, optimize routes, and assign jobs to fleet drivers.
-          </p>
-        </Card>
-
-        <Card className="p-4 space-y-2">
-          <div className="flex items-center gap-2 font-semibold text-xs text-[var(--text-main)]">
-            <Truck className="h-4 w-4 text-emerald-500" />
-            <span>Driver</span>
-          </div>
-          <p className="text-xs text-[var(--text-muted)]">
-            Mobile-optimized portal to execute delivery stop transitions in real time.
-          </p>
-        </Card>
-      </div>
-
-      {/* Fleet Drivers Table */}
-      <Card className="p-0 overflow-hidden">
-        <CardHeader className="p-5 border-b border-[var(--border-hairline)] mb-0">
+      <header className="shrink-0 p-4 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--neu-raised-sm)]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <CardTitle>Registered Fleet Drivers</CardTitle>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Current active drivers and their vehicle registrations
+            <h2 className="text-lg font-bold tracking-tight text-[var(--text-main)] leading-none">
+              User & Fleet Administration
+            </h2>
+            <p className="text-[10px] text-[var(--text-muted)] mt-0.5 leading-none">
+              Provision staff accounts, inspect driver fleet status, and manage demo reset utilities
             </p>
           </div>
-        </CardHeader>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleReset}
+              isLoading={resetMutation.isPending}
+              className="text-xs shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]"
+            >
+              <RotateCcw className="h-3.5 w-3.5 mr-1" />
+              Reset Seed Data
+            </Button>
+            <Button size="sm" onClick={() => setIsModalOpen(true)} className="shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]">
+              <UserPlus className="h-3.5 w-3.5 mr-1" />
+              Add Account
+            </Button>
+          </div>
+        </div>
+      </header>
 
-        {isLoading ? (
-          <div className="p-5 space-y-3">
-            <Skeleton variant="table-row" />
-            <Skeleton variant="table-row" />
-          </div>
-        ) : !drivers || drivers.length === 0 ? (
-          <div className="p-8">
-            <EmptyState message="No drivers registered in the system yet." />
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-[var(--bg-page)] dark:bg-[var(--bg-surface)]/60 border-b border-[var(--border-hairline)] text-[var(--text-muted)] uppercase tracking-wider font-semibold">
-                <tr>
-                  <th className="px-5 py-3">ID</th>
-                  <th className="px-5 py-3">Full Name</th>
-                  <th className="px-5 py-3">Email</th>
-                  <th className="px-5 py-3">Vehicle Reg</th>
-                  <th className="px-5 py-3">Current Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)]">
-                {drivers.map((driver) => (
-                  <tr key={driver.id} className="hover:bg-[var(--bg-page)] dark:hover:bg-[var(--border-hairline)]">
-                    <td className="px-5 py-3.5 font-semibold text-[var(--text-main)] tabular-nums">
-                      #{driver.id}
-                    </td>
-                    <td className="px-5 py-3.5 font-medium text-[var(--text-main)]">
-                      {driver.fullName}
-                    </td>
-                    <td className="px-5 py-3.5 text-[var(--text-muted)]">{driver.email}</td>
-                    <td className="px-5 py-3.5 tabular-nums text-[var(--text-main)] font-mono">
-                      {driver.vehicleReg || '—'}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <StatusBadge status={driver.currentStatus} size="sm" />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <div className="flex-1 overflow-y-auto p-4">
+        {feedback && (
+          <div className="mb-4 flex items-start gap-2 rounded-lg p-3 text-xs border ${
+            feedback.type === 'success'
+              ? 'border-[var(--color-success)]/30 bg-[var(--color-success)]/10 text-[var(--color-success)]'
+              : 'border-[var(--color-danger)]/30 bg-[var(--color-danger)]/10 text-[var(--color-danger)]'
+          } shadow-[var(--neu-raised-sm)]">
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+            )}
+            <span>{feedback.message}</span>
           </div>
         )}
-      </Card>
+
+        {/* Role explanation cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+          {Object.entries(roleConfigs).map(([roleName, config]) => {
+            const Icon = config.icon;
+            return (
+              <Card
+                key={roleName}
+                raised
+                className="p-3 space-y-2 shadow-[var(--neu-raised-sm)] hover:border-[var(--color-accent)]/30 transition-colors"
+              >
+                <div className="flex items-center gap-2 font-semibold text-xs text-[var(--text-main)]">
+                  <Icon className={`h-3.5 w-3.5 ${config.color}`} />
+                  <span>{roleName}</span>
+                </div>
+                <p className="text-[10px] text-[var(--text-muted)] leading-relaxed">
+                  {config.desc}
+                </p>
+              </Card>
+            );
+          })}
+        </div>
+
+        {/* Fleet Drivers Table */}
+        <Card raised className="overflow-hidden">
+          <div className="px-4 py-3 border-b border-[var(--border-hairline)] shrink-0">
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--text-main)] leading-none">
+                Registered Fleet Drivers
+              </h3>
+              <p className="text-[10px] text-[var(--text-muted)] mt-0.5 leading-none">
+                Current active drivers and their vehicle registrations
+              </p>
+            </div>
+          </div>
+
+          {isLoading ? (
+            <div className="p-4 space-y-3">
+              <Skeleton variant="table-row" />
+              <Skeleton variant="table-row" />
+            </div>
+          ) : !drivers || drivers.length === 0 ? (
+            <div className="p-8">
+              <EmptyState message="No drivers registered in the system yet." />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[10px]">
+                <thead className="sticky top-0 z-10 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)] uppercase tracking-wider font-semibold shadow-[var(--neu-raised-sm)]">
+                  <tr>
+                    <th className="px-4 py-3">ID</th>
+                    <th className="px-4 py-3">Full Name</th>
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">Vehicle Reg</th>
+                    <th className="px-4 py-3">Current Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-hairline)]">
+                  {drivers.map((driver) => (
+                    <tr key={driver.id} className="hover:bg-[var(--bg-elevated)] transition-colors">
+                      <td className="px-4 py-3 font-mono font-semibold text-[var(--color-accent)] tabular-nums">
+                        #{driver.id}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-[var(--text-main)]">
+                        {driver.fullName}
+                      </td>
+                      <td className="px-4 py-3 text-[var(--text-muted)] truncate max-w-xs">
+                        {driver.email}
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-[var(--text-main)]">
+                        {driver.vehicleReg || '—'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge status={driver.currentStatus} size="sm" />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </div>
 
       {/* Provision User Modal */}
       <Modal
@@ -233,7 +234,7 @@ export const AdminUsersPage: React.FC = () => {
         title="Provision User Account"
         subtitle="Create an internal Dispatcher or Driver account"
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 text-[11px]">
           <Input
             label="Full Name"
             placeholder="e.g. Sarah Jenkins"
@@ -268,7 +269,7 @@ export const AdminUsersPage: React.FC = () => {
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as UserRole)}
-              className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm text-[var(--text-main)] focus:outline-none focus:border-[var(--color-accent)]"
+              className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-1.5 text-sm text-[var(--text-main)] shadow-[var(--neu-pressed)] focus:outline-none focus:border-[var(--color-accent)]"
             >
               <option value="Dispatcher">Dispatcher</option>
               <option value="Driver">Driver</option>
@@ -286,7 +287,7 @@ export const AdminUsersPage: React.FC = () => {
             />
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-4 border-t border-[var(--border-hairline)]">
+          <div className="flex items-center justify-end gap-1.5 pt-3 border-t border-[var(--border-hairline)]">
             <Button
               type="button"
               variant="outline"

@@ -66,7 +66,6 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-      {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity duration-150"
         onClick={onClose}
@@ -80,7 +79,7 @@ export const Modal: React.FC<ModalProps> = ({
         aria-labelledby="modal-title"
         tabIndex={-1}
         className={cn(
-          'relative w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl p-6 transition-all z-10 outline-none',
+          'relative w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--neu-raised)] p-6 transition-all z-10 outline-none',
           maxWidth
         )}
       >
@@ -93,7 +92,7 @@ export const Modal: React.FC<ModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--border-hairline)] hover:text-[var(--text-main)] transition-colors focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-page)]"
+            className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-main)] transition-colors focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-page)]"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />

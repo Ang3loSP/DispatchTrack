@@ -11,59 +11,56 @@ interface StatusBadgeProps {
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'md', className }) => {
   const getStyle = () => {
     switch (status) {
-      // Job statuses
       case 'Pending':
         return {
-          container: 'bg-[var(--border-hairline)] text-[var(--text-muted)] border-[var(--border-hairline)]',
+          container: 'bg-[var(--border-hairline)]/30 text-[var(--text-muted)] border border-[var(--border-hairline)]/50',
           dot: 'bg-[var(--text-muted)]',
         };
       case 'Assigned':
         return {
-          container: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300 border-sky-200 dark:border-sky-800',
-          dot: 'bg-sky-500 dark:bg-sky-400',
+          container: 'bg-[var(--color-info)]/10 text-[var(--color-info)] border border-[var(--color-info)]/30',
+          dot: 'bg-[var(--color-info)]',
         };
       case 'InTransit':
         return {
-          container: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800',
-          dot: 'bg-amber-500 dark:bg-amber-400',
+          container: 'bg-[var(--color-warning)]/10 text-[var(--color-warning)] border border-[var(--color-warning)]/30',
+          dot: 'bg-[var(--color-warning)]',
         };
       case 'Delivered':
         return {
-          container: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
-          dot: 'bg-emerald-500 dark:bg-emerald-400',
+          container: 'bg-[var(--color-success)]/10 text-[var(--color-success)] border border-[var(--color-success)]/30',
+          dot: 'bg-[var(--color-success)]',
         };
       case 'Failed':
         return {
-          container: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-800',
-          dot: 'bg-rose-500 dark:bg-rose-400',
+          container: 'bg-[var(--color-danger)]/10 text-[var(--color-danger)] border border-[var(--color-danger)]/30',
+          dot: 'bg-[var(--color-danger)]',
         };
 
-      // Driver statuses
       case 'Available':
         return {
-          container: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
-          dot: 'bg-emerald-500',
+          container: 'bg-[var(--color-success)]/10 text-[var(--color-success)] border border-[var(--color-success)]/30',
+          dot: 'bg-[var(--color-success)]',
         };
       case 'OnRoute':
         return {
-          container: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800',
-          dot: 'bg-amber-500',
+          container: 'bg-[var(--color-warning)]/10 text-[var(--color-warning)] border border-[var(--color-warning)]/30',
+          dot: 'bg-[var(--color-warning)]',
         };
       case 'Offline':
         return {
-          container: 'bg-[var(--border-hairline)] text-[var(--text-muted)] border-[var(--border-hairline)]',
+          container: 'bg-[var(--border-hairline)]/30 text-[var(--text-muted)] border border-[var(--border-hairline)]/50',
           dot: 'bg-[var(--text-muted)]',
         };
 
-      // Priorities
       case 'High':
         return {
-          container: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800',
-          dot: 'bg-amber-500',
+          container: 'bg-[var(--color-warning)]/10 text-[var(--color-warning)] border border-[var(--color-warning)]/30',
+          dot: 'bg-[var(--color-warning)]',
         };
       default:
         return {
-          container: 'bg-[var(--border-hairline)] text-[var(--text-muted)] border-[var(--border-hairline)]',
+          container: 'bg-[var(--border-hairline)]/30 text-[var(--text-muted)] border border-[var(--border-hairline)]/50',
           dot: 'bg-[var(--text-muted)]',
         };
     }
