@@ -63,7 +63,7 @@ Build **one project that proves** I can design, build, test, containerize, deplo
 - **Role-based access**: Admin, Dispatcher, Driver — enforced on API & UI
 - **Job lifecycle**: `Pending → Assigned → InTransit → Delivered/Failed` (server-enforced, 409 on violation)
 - **Dispatch queue**: unassigned work is `Status = Pending` with no trip sheet — one definition, used by the board and by trip-sheet creation
-- **Trip sheets**: `TripSheet` + ordered stops, create/cancel/delete return jobs to the queue with `StatusHistory` rows. Domain rules and reads are live; the dispatcher write endpoints are still being added (see Known Limitations)
+- **Trip sheets**: `TripSheet` + ordered stops, full create/add/remove/reorder/depart/return/complete/cancel/delete lifecycle with `StatusHistory` rows. Role-gated write endpoints, driver-ownership checks, OSRM route geometry (`/route`), and nearest-neighbour stop sequencing (`/optimize`) are live.
 - **Optimistic concurrency**: PostgreSQL `xmin` on `Job` prevents lost updates
 - **Status history**: Every transition recorded with user + timestamp
 - **Driver assignment**: Dispatchers assign jobs; drivers cannot be Offline
@@ -256,10 +256,19 @@ DispatchTrack/
 | GET | `/api/tripsheets/open` | Any authenticated |
 | GET | `/api/tripsheets/{id:long}` | Any authenticated |
 | GET | `/api/tripsheets/driver/{driverId:int}` | Any authenticated (no driver isolation yet) |
+| GET | `/api/tripsheets/{id:long}/route` | Any authenticated (OSRM geometry, 24h Redis cache) |
+| POST | `/api/tripsheets` | Admin, Dispatcher |
+| POST | `/api/tripsheets/{id:long}/jobs` | Admin, Dispatcher |
+| DELETE | `/api/tripsheets/{tripSheetId:long}/jobs/{jobId:int}` | Admin, Dispatcher |
+| PATCH | `/api/tripsheets/{id:long}/reorder` | Admin, Dispatcher |
+| POST | `/api/tripsheets/{id:long}/depart` | Admin, Dispatcher, or Driver (own trip) |
+| POST | `/api/tripsheets/{id:long}/return` | Admin, Dispatcher |
+| POST | `/api/tripsheets/{id:long}/complete` | Admin, Dispatcher, or Driver (own trip) |
+| POST | `/api/tripsheets/{id:long}/cancel` | Admin, Dispatcher |
+| DELETE | `/api/tripsheets/{id:long}` | Admin, Dispatcher |
+| POST | `/api/tripsheets/{id:long}/optimize` | Admin, Dispatcher |
 
-> Read endpoints only. The dispatcher write endpoints (create, add/remove/reorder stop, depart,
-> return, complete, cancel, delete) are the next slice — the frontend already calls them, so those
-> calls currently 404.
+> Write endpoints are role-gated: Admin/Dispatcher for mutations, with driver-ownership checks on depart/complete so a driver can only act on their own trip sheet. Trip-sheet reads are `[Authorize]` only — no driver isolation yet (#13).
 
 ### Admin
 | Method | Endpoint | Role |
@@ -325,7 +334,6 @@ DispatchTrack/
 
 | Area | Limitation | Future Work |
 |------|------------|-------------|
-| **Trip-sheet writes** | Queue, create, cancel and delete work server-side; the HTTP write endpoints the dispatch board calls are not implemented yet, so add/remove/reorder/depart/return/complete/cancel/delete return 404 | Next slice (DTOs + `TripSheetsController` write actions + role gates + driver ownership) |
 | **Trip-sheet concurrency** | `TripSheet.Version` is still an unused `byte[]` column — `[Timestamp]` doesn't map to PostgreSQL `xmin` the way it does for `Job` | Map it to `xmin` like `Job.Version`, then return 409 on conflict |
 | **Trip-sheet realtime** | `TripSheetHub` exists and the client listens, but nothing is broadcast: `ISignalRService` has no trip-sheet methods | Broadcast create/status/stop events from the new write endpoints |
 | **Trip-sheet print** | Print stylesheet hides the wrong elements, so the manifest prints with the app chrome | Fix the `@media print` block and render a dedicated manifest view |

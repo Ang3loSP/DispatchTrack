@@ -120,7 +120,6 @@ export interface CreateTripSheetInput {
   driverId: number;
   driverName: string;
   category?: string;
-  createdByUserId: number;
   jobIds: number[];
 }
 

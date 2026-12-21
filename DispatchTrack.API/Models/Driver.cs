@@ -10,5 +10,6 @@ public class Driver
     public string VehicleReg { get; set; } = string.Empty;
     public DriverStatus CurrentStatus { get; set; } = DriverStatus.Offline;
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public ICollection<Job> Jobs { get; set; } = new List<Job>();
 }

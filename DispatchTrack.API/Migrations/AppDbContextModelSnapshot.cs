@@ -223,10 +223,8 @@ namespace DispatchTrack.API.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<byte[]>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("bytea");
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
 
                     b.HasKey("TripSheetId");
 
@@ -268,10 +266,8 @@ namespace DispatchTrack.API.Migrations
                     b.Property<long>("TripSheetId")
                         .HasColumnType("bigint");
 
-                    b.Property<byte[]>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("bytea");
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
 
                     b.HasKey("TripSheetItemId");
 

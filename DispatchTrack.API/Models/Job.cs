@@ -29,10 +29,12 @@ public class Job
 
     // Phase 1: TripSheet integration
     public long? TripSheetId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public virtual TripSheet? TripSheet { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public ICollection<StatusHistory> StatusHistory { get; set; } = new List<StatusHistory>();
 }

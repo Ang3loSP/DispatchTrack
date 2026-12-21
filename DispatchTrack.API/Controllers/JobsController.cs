@@ -16,11 +16,13 @@ public class JobsController : ControllerBase
 {
     private readonly AppDbContext _context;
     private readonly ISignalRService _signalR;
+    private readonly IGeocodingService _geocoding;
 
-    public JobsController(AppDbContext context, ISignalRService signalR)
+    public JobsController(AppDbContext context, ISignalRService signalR, IGeocodingService geocoding)
     {
         _context = context;
         _signalR = signalR;
+        _geocoding = geocoding;
     }
 
     // GET /api/jobs?status=&page=&pageSize= (plan §4: Admin, Dispatcher)
@@ -253,6 +255,40 @@ public class JobsController : ControllerBase
         await _signalR.NotifyJobStatusChanged(job.Id, targetStatus.ToString(), driverName);
 
         return Ok(job.ToDto());
+    }
+
+    // POST /api/jobs/{id}/geocode — geocode the job's dropoff address via TomTom (Admin, Dispatcher)
+    [Authorize(Roles = "Admin,Dispatcher")]
+    [HttpPost("{id:int}/geocode")]
+    public async Task<ActionResult<GeocodeResponseDto>> GeocodeJob(int id)
+    {
+        var job = await _context.Jobs.FindAsync(id);
+        if (job == null) return JobNotFound(id);
+
+        if (!_geocoding.IsConfigured)
+            return BadRequest(new { error = "Geocoding is not configured. Set Geocoding__TomTomApiKey." });
+
+        // Geocode the dropoff address (delivery destination)
+        var result = await _geocoding.GeocodeAsync(job.DropoffAddress);
+        if (result == null)
+            return NotFound(new { error = "Address could not be geocoded." });
+
+        job.DropoffLat = result.Value.Lat;
+        job.DropoffLng = result.Value.Lng;
+        job.UpdatedAt = DateTime.UtcNow;
+
+        if (!await TrySaveAsync())
+        {
+            return ConcurrencyConflict();
+        }
+
+        return Ok(new GeocodeResponseDto
+        {
+            JobId = job.Id,
+            Lat = job.DropoffLat,
+            Lng = job.DropoffLng,
+            Address = job.DropoffAddress
+        });
     }
 
     private int CurrentUserId() =>

@@ -63,7 +63,7 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<TripSheet>()
             .Property(t => t.Version)
-            .IsRowVersion();
+            .HasColumnType("bigint");
 
         modelBuilder.Entity<TripSheetItem>()
             .HasOne(i => i.TripSheet)
@@ -79,7 +79,7 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<TripSheetItem>()
             .Property(i => i.Version)
-            .IsRowVersion();
+            .HasColumnType("bigint");
 
         // Job -> TripSheet relationship
         modelBuilder.Entity<Job>()

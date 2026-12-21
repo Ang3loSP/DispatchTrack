@@ -76,6 +76,14 @@ public class PagedJobsDto
     public int TotalCount { get; set; }
 }
 
+public class GeocodeResponseDto
+{
+    public int JobId { get; set; }
+    public double Lat { get; set; }
+    public double Lng { get; set; }
+    public string Address { get; set; } = string.Empty;
+}
+
 public static class JobMapping
 {
     public static JobResponseDto ToDto(this Job job) => new()

@@ -139,7 +139,7 @@ frontend/
 | Login | `/login` | Public | Demo autofill buttons, theme toggle |
 | Dashboard | `/dashboard` | Admin, Dispatcher | 4 stat tiles (clickable), jobs table, unassigned queue, fleet status |
 | Jobs | `/jobs` | Admin, Dispatcher | Filter chips, pagination, search, detail drawer (assign/unassign), create modal |
-| Dispatch Board | `/dispatch-board` | Admin, Dispatcher | Pending-job pool (status chips/search), open trip sheets, select jobs → create trip sheet, manifest modal + `window.print()`. Create posts to a not-yet-implemented endpoint, so it currently fails with a console error; drag highlight is visual only and reordering isn't wired |
+| Dispatch Board | `/dispatch-board` | Admin, Dispatcher | Pending-job pool (status chips/search), open trip sheets, select jobs → create trip sheet, manifest modal + `window.print()`. Trip-sheet write endpoints are implemented server-side; drag highlight is visual only and reordering isn't wired |
 | Driver View | `/driver` | Driver, Admin | Mobile-first cards, thumb-reachable actions (Start → Delivered/Failed), failed modal, Leaflet map with live position |
 | Admin Users | `/users` | Admin | Provision staff, driver fleet table, demo reset (styled modal) |
 
@@ -183,7 +183,7 @@ demoApi.resetDemo()
 tripSheetApi.getOpen()
 tripSheetApi.getById(id)
 tripSheetApi.getByDriver(driverId)
-// write calls below have no server endpoint yet (B2) — they 404
+// write calls are implemented server-side — role-gated with driver-ownership checks
 tripSheetApi.create(input)
 tripSheetApi.addJobs(id, input)
 tripSheetApi.removeJob(tripSheetId, jobId)

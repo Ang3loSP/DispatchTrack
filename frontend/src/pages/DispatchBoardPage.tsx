@@ -98,7 +98,6 @@ export const DispatchBoardPage: React.FC = () => {
       driverId: selectedDriverId!,
       driverName: availableDrivers.find(d => d.id === selectedDriverId)?.fullName || '',
       category: 'Local',
-      createdByUserId: 1, // TODO: get from auth context
       jobIds: selectedJobIds,
     }),
     onSuccess: () => {
@@ -112,6 +111,19 @@ export const DispatchBoardPage: React.FC = () => {
     onError: (error) => {
       console.error('Failed to create trip sheet:', error);
       alert('Failed to create trip sheet. Please try again.');
+    },
+  });
+
+  const addJobsMutation = useMutation({
+    mutationFn: ({ tripSheetId, jobIds }: { tripSheetId: number; jobIds: number[] }) =>
+      tripSheetApi.addJobs(tripSheetId, { jobIds }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
+      queryClient.invalidateQueries({ queryKey: ['jobs', 'dispatch-queue'] });
+    },
+    onError: (error) => {
+      console.error('Failed to add jobs to trip sheet:', error);
+      alert('Failed to add jobs to trip sheet. Please try again.');
     },
   });
 
@@ -328,11 +340,8 @@ export const DispatchBoardPage: React.FC = () => {
                   key={tripSheet.tripSheetId}
                   tripSheet={tripSheet}
                   onView={openTripSheetDetail}
-                  onDrop={() => {
-                    // In a real implementation, this would call tripSheetApi.addJobs
-                    // For now, we just invalidate queries
-                    queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
-                    queryClient.invalidateQueries({ queryKey: ['jobs', 'dispatch-queue'] });
+                  onDrop={(jobId) => {
+                    addJobsMutation.mutate({ tripSheetId: tripSheet.tripSheetId, jobIds: [jobId] });
                   }}
                 />
               ))

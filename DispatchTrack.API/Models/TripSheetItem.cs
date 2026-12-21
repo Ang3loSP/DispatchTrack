@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.ComponentModel.DataAnnotations.Schema;
 
 namespace DispatchTrack.Api.Models;
 
@@ -22,11 +21,11 @@ public class TripSheetItem
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-    // Concurrency token
-    [Timestamp]
-    public byte[]? Version { get; set; }
+    // Concurrency token — bigint, auto-managed by EF Core as row version
+    public long Version { get; set; }
 
     // Navigation
+    [System.Text.Json.Serialization.JsonIgnore]
     public virtual TripSheet? TripSheet { get; set; }
     public virtual Job? Job { get; set; }
 }

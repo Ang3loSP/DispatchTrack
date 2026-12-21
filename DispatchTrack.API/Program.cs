@@ -26,6 +26,9 @@ builder.Host.UseSerilog();
 builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
 
+// HTTP client factory for OSRM routing and TomTom geocoding
+builder.Services.AddHttpClient();
+
 // Dashboard cache (plan §3): Redis when configured, in-memory otherwise.
 // Either way the cache is non-critical — the dashboard falls back to the DB on failure.
 var redisConnectionString = RedisConnectionStrings.Normalize(
@@ -49,6 +52,8 @@ builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<ISignalRService, SignalRService>();
 builder.Services.AddScoped<ITripSheetDAL, TripSheetDAL>();
 builder.Services.AddScoped<ITripSheetService, TripSheetService>();
+builder.Services.AddScoped<IRoutePlanningService, RoutePlanningService>();
+builder.Services.AddScoped<IGeocodingService, GeocodingService>();
 
 // SignalR with JWT auth (allow token in query string for WebSocket)
 builder.Services.AddSignalR(options =>

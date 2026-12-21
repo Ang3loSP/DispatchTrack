@@ -268,7 +268,6 @@ means a deploy was actually triggered. If a change doesn't appear live, check th
 
 | Area | Limitation | Effort |
 |------|------------|--------|
-| **Trip-sheet writes** | Controller exposes only 3 GETs; the 9 write calls in `frontend/src/api/endpoints.ts` 404 | Large (next slice) |
 | **Trip-sheet concurrency** | `TripSheet.Version` is an unused `byte[]`; no `xmin` mapping | Small |
 | **Trip-sheet realtime** | `ISignalRService` has no trip-sheet methods; `TripSheetHub` never broadcasts | Small |
 | **Trip-sheet print** | `@media print` hides the wrong elements; no dedicated manifest view | Small |
@@ -300,7 +299,7 @@ means a deploy was actually triggered. If a change doesn't appear live, check th
 - **Use CSS variables** — never hardcode colors; tokens in `frontend/src/index.css`
 - **SignalR groups**: `job-{id}`, `driver-{id}`, `tripsheet-{id}`, `dispatchers` — join/leave in component `useEffect`
 - **Optimistic concurrency**: `Job` uses `xmin`; mutating job endpoints catch `DbUpdateConcurrencyException` → 409. Trip-sheet rows don't yet
-- **Trip-sheet reads** are `[Authorize]` only (no role/driver checks) until B2 adds write endpoints and ownership checks
+- **Trip-sheet reads** are `[Authorize]` only (no driver isolation — any driver can read any sheet by id). Write endpoints are live with role gates and driver-ownership checks.
 - **Refresh tokens**: httpOnly cookie, rotated on use, revoked on logout
 - **Rate limiting**: Only when `ASPNETCORE_ENVIRONMENT != Development`
 - **Swagger**: Development only. In production `/swagger` returns the SPA HTML
