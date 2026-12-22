@@ -244,8 +244,8 @@ public class TripSheetsController : ControllerBase
         {
             StopNumber = i.StopNumber,
             JobId = i.JobId,
-            Lat = i.Job.DropoffLat,
-            Lng = i.Job.DropoffLng
+            Lat = i.Job!.DropoffLat,
+            Lng = i.Job!.DropoffLng
         }).ToList();
 
         // OSRM expects lng,lat order
@@ -330,12 +330,12 @@ public class TripSheetsController : ControllerBase
 
         // Depot: use the first stop's pickup as depot origin,
         // since DispatchTrack has no dedicated depot table yet.
-        var depotLat = items[0].Job.PickupLat;
-        var depotLng = items[0].Job.PickupLng;
+        var depotLat = items[0].Job!.PickupLat;
+        var depotLng = items[0].Job!.PickupLng;
 
         var stops = items.Select(i => new Stop(
-            i.Job.DropoffLat,
-            i.Job.DropoffLng,
+            i.Job!.DropoffLat,
+            i.Job!.DropoffLng,
             i.TripSheetItemId.ToString())).ToList();
 
         var ordered = _routePlanningService.SequenceFromDepot(stops, depotLat, depotLng);

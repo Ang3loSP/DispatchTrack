@@ -5,12 +5,12 @@
 @import "@fontsource/inter/700.css";
 
 :root {
-  --bg-page: #F8FAFC;
+  --bg-page: #F2F4F8;
   --bg-surface: #FFFFFF;
-  --bg-elevated: #F1F5F9;
-  --border-hairline: #E2E8F0;
-  --text-main: #0F172A;
-  --text-muted: #64748B;
+  --bg-elevated: #EAEEF4;
+  --border-hairline: #E2E7EE;
+  --text-main: #1F2A37;
+  --text-muted: #667485;
   --color-accent: #FF4D00;
   --color-accent-hover: #E63E00;
   --color-success: #059669;
@@ -142,6 +142,11 @@ textarea:focus-visible {
 /* Tabular numerals for stable numeric rendering */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Inset shadow utility for search wells / recessed inputs */
+.neu-inset {
+  box-shadow: var(--neu-pressed);
 }
 
 /* Trip sheet manifest printing */

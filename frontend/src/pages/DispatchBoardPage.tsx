@@ -33,7 +33,7 @@ export const DispatchBoardPage: React.FC = () => {
   const [tripSheetToView, setTripSheetToView] = useState<TripSheet | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  useQuery({
+  const { data: openTripSheets } = useQuery({
     queryKey: ['tripSheets', 'open'],
     queryFn: tripSheetApi.getOpen,
   });
@@ -53,6 +53,24 @@ export const DispatchBoardPage: React.FC = () => {
     if (!signalR) return;
 
     const setupSignalR = async () => {
+      await signalR.startJobHub(
+        (_jobId, _status) => {
+          queryClient.invalidateQueries({ queryKey: ['jobs', 'dispatch-queue'] });
+          queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+        },
+        (_jobId, _driverId, _driverName) => {
+          queryClient.invalidateQueries({ queryKey: ['jobs', 'dispatch-queue'] });
+          queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+        },
+        (_jobId) => {
+          queryClient.invalidateQueries({ queryKey: ['jobs', 'dispatch-queue'] });
+          queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+        },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+        }
+      );
+
       await signalR.startTripSheetHub(
         (_tripSheet) => {
           queryClient.invalidateQueries({ queryKey: ['tripSheets', 'open'] });
@@ -217,6 +235,11 @@ export const DispatchBoardPage: React.FC = () => {
       console.error('Failed to delete trip:', error);
     },
   });
+
+  const openTripSheetDetail = (tripSheet: TripSheet) => {
+    setTripSheetToView(tripSheet);
+    setDrawerOpen(true);
+  };
 
   const handleCreateTripSheet = () => {
     if (!tripNumber.trim() || !selectedDriverId || selectedJobIds.length === 0) {
@@ -431,6 +454,28 @@ export const DispatchBoardPage: React.FC = () => {
                 ))}
               </select>
             </div>
+
+            {/* Open Trip Sheets */}
+            {(openTripSheets?.length || 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                <span className="text-[9px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Open:</span>
+                {openTripSheets!.map((ts) => (
+                  <button
+                    key={ts.tripSheetId}
+                    onClick={() => openTripSheetDetail(ts)}
+                    className={cn(
+                      'rounded-lg border px-2.5 py-1 text-[9px] font-medium transition-all shadow-[var(--neu-raised-sm)] active:shadow-[var(--neu-pressed)]',
+                      tripSheetToView?.tripSheetId === ts.tripSheetId
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-accent)] shadow-[var(--neu-pressed)]'
+                        : 'border-[var(--border-hairline)] text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-main)]'
+                    )}
+                  >
+                    {ts.tripNumber} ({ts.items?.length || 0})
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-2">
               <Button
                 variant="outline"
@@ -465,9 +510,9 @@ export const DispatchBoardPage: React.FC = () => {
             <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]/90 px-2.5 py-1.5 flex items-center gap-2 shadow-[var(--neu-raised)] backdrop-blur-sm">
               <span className="w-2 h-2 rounded-full bg-[var(--color-info)]" />
               <span className="font-mono text-[10px] text-[var(--text-muted)]">Active Route:</span>
-              <span className="font-mono text-[10px] font-bold text-[var(--text-main)] tabular-nums" id="mapDistanceLabel">— km</span>
-              <span className="w-px h-3 bg-[var(--border-hairline)] mx-1" />
-              <span className="font-mono text-[10px] text-[var(--color-success)] tabular-nums" id="mapEtaLabel">— min</span>
+              <span className="font-mono text-[10px] text-[var(--text-main)] tabular-nums">
+                {tripSheetJobs.length} stop{tripSheetJobs.length !== 1 ? 's' : ''}
+              </span>
             </div>
           </div>
 
@@ -483,7 +528,7 @@ export const DispatchBoardPage: React.FC = () => {
       {/* Floating Bottom Drawer: Trip Sheet Builder */}
       {isDrawerOpen && tripSheetToView && (
         <div className="absolute bottom-3 left-3 right-3 z-50">
-          <Card raised className="rounded-xl p-3 shadow-[var(--neu-raised)] max-h-[48vh] flex flex-col border border-[var(--border-hairline)]">
+          <Card raised className="print-manifest rounded-xl p-3 shadow-[var(--neu-raised)] max-h-[48vh] flex flex-col border border-[var(--border-hairline)]">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-[var(--color-accent)]/15 text-[var(--color-accent)]">
@@ -571,6 +616,12 @@ export const DispatchBoardPage: React.FC = () => {
                 </Button>
                 <Button variant="danger" size="sm" onClick={() => deleteTripMutation.mutate(tripSheetToView.tripSheetId)}>
                   Delete
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => window.print()}>
+                  <span className="flex items-center gap-1">
+                    <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2a2 2 0 012 2v2a2 2 0 002 2v-2a2 2 0 012-2zM9 12h6v1H9z" /></svg>
+                    Print
+                  </span>
                 </Button>
               </div>
             </div>

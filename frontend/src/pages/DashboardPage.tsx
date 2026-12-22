@@ -110,13 +110,6 @@ export const DashboardPage: React.FC = () => {
       delta: 'Needs retry',
       action: () => navigate('/jobs?status=Failed'),
     },
-    {
-      title: 'Active Drivers',
-      icon: Truck,
-      color: 'text-[var(--color-info)]',
-      delta: `/ ${totalDrivers}`,
-      action: () => navigate('/users'),
-    },
   ];
 
   return (
@@ -256,7 +249,6 @@ export const DashboardPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-[var(--color-success)] animate-ping" />
                 <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-[var(--color-success)]"></span>
                   <h3 className="text-sm font-semibold text-[var(--text-main)] leading-none">SignalR Activity Feed</h3>
                 </span>
               </div>

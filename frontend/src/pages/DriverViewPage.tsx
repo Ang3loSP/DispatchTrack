@@ -114,11 +114,13 @@ export const DriverViewPage: React.FC = () => {
         undefined,
         undefined
       );
-
-      await signalR.joinDispatcherGroup();
     };
 
     setupSignalR();
+
+    return () => {
+      // Driver should not be in dispatcher group; only leave driver-related groups
+    };
   }, [queryClient]);
 
   return (

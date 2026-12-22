@@ -4,14 +4,23 @@ React 19 + TypeScript + Vite 8 + Tailwind CSS 4 single-page application for the 
 
 ## 🚀 Quick Start
 
+Two servers must run at the same time (local dev runs them separately):
+
 ```bash
+# Terminal 1 — API (ASP.NET Core on :5084)
+cd DispatchTrack.API
+dotnet run
+
+# Terminal 2 — Frontend (Vite on :5173)
 cd frontend
 npm install
 npm run dev          # http://localhost:5173 (proxies /api and /hubs to localhost:5084)
-npm run build        # tsc -b && vite build → dist/
+npm run build        # tsc -b && vite build → dist/ (copy to DispatchTrack.API/wwwroot to serve via API on :5084)
 npm run lint         # oxlint (fast, Rust-based)
 npx playwright test  # E2E smoke spec (needs dev server + API running)
 ```
+
+Open **http://localhost:5173** for the new UI. Port :5084 serves the built static files from `DispatchTrack.API/wwwroot/` — run `npm run build` and copy `dist/` → `wwwroot/` if you want the API to serve the latest UI without the Vite dev server.
 
 > `npx tsc --noEmit` does nothing here: `tsconfig.json` is a solution file with `references` and no
 > `files`. Use `npm run build` (it runs `tsc -b` first).
@@ -90,38 +99,46 @@ frontend/
 
 ## 🎨 Design System
 
-**Tokens** (`src/index.css` — CSS variables consumed by Tailwind):
-```css
-:root {
-  --bg-page: #D6EAF8;          /* Ice Blue */
-  --bg-surface: #FFFFFF;
-  --border-hairline: #B3D4F0;
-  --text-main: #0A0E17;        /* Midnight Ink */
-  --text-muted: #3D5A7A;
-  --color-accent: #FF4D00;     /* Vermilion */
-  --color-accent-hover: #E63E00;
-  --color-success: #059669;    /* Delivered */
-  --color-warning: #D97706;    /* InTransit */
-  --color-danger: #DC2626;     /* Failed */
-  --color-info: #0284C7;       /* Assigned */
-}
-.dark { /* inverted palette, accent #FF5A3D */ }
-```
+**Industrial Telemetry / Mission-Control aesthetic** with subtle, high-contrast neomorphism ("soft tactical depth").
 
-**Status Badge** — signature pattern: tinted bg (~10%) + solid text + 6px dot
+**Tokens** (`src/index.css` — CSS variables consumed by Tailwind):
+
+| Token | Light | Dark | Role |
+|-------|-------|------|------|
+| `--bg-page` | `#F8FAFC` (Slate 50) | `#0A0E17` (Midnight Ink) | Page background |
+| `--bg-surface` | `#FFFFFF` | `#111318` | Cards, panels |
+| `--bg-elevated` | `#F1F5F9` | `#161A22` | Raised surfaces, inputs |
+| `--border-hairline` | `#E2E8F0` | `#1E252D` | 1px crisp edges on all neomorphic surfaces |
+| `--text-main` | `#0F172A` | `#E2E8F0` | Primary text |
+| `--text-muted` | `#64748B` | `#8B9CB3` | Secondary text |
+| `--color-accent` | `#FF4D00` | `#FF5A3D` | Vermilion — primary CTAs & live alerts only |
+
+**Neomorphic shadow system:**
+- `--neu-raised` — soft dual outer shadows + crisp top inner highlight (cards, panels, command palette)
+- `--neu-raised-sm` — lighter lift (buttons, filter chips, active nav pills)
+- `--neu-pressed` — inset well shadows (search inputs, recessed progress tracks, active states)
+
+All neomorphic surfaces keep a crisp 1px hairline border so edges stay sharp — no muddy blur.
+
+**Typography:** Inter (self-hosted via @fontsource/inter) + JetBrains Mono (via CSS `font-mono`) for IDs, coordinates, ETAs, timers, and KPI counters (`tabular-nums` so numbers never jitter during SignalR updates).
+
+**StatusBadge** — signature pattern: 10% tinted background + solid text + 6px status dot. Now uses CSS variable colors exclusively.
+
+**Neu utility classes:** `neu-raised`, `neu-raised-sm`, `neu-inset`, `neu-btn`, `route-animated`, `driver-pulse`, `toast-enter`, `no-scrollbar`, `tabular-nums`, `print-manifest`.
 
 **Components** — all in `src/components/ui/`:
+
 | Component | Key Features |
 |-----------|--------------|
-| `Button` | variants: primary, outline, ghost, danger, success; sizes: sm, md, lg; loading state |
-| `Input` | label, error, focus ring, hover state |
-| `Card` | `interactive` prop for clickable cards with focus ring |
-| `StatusBadge` | JobStatus, JobPriority, DriverStatus; sizes: sm, md |
-| `Modal` | Focus trap, ARIA, Escape handling, focus restoration |
-| `Drawer` | Slide-over panel (job detail), same a11y as Modal |
-| `Skeleton` | Variants: table-row, card, stat-tile |
-| `EmptyState` | Message + optional action button |
-| `DriverMap` | Leaflet + OpenStreetMap; job markers and live driver position; `h-[350px]` on the driver page |
+| `Button` | variants: primary, secondary, outline, danger, ghost, success; sizes: sm, md, lg; `--neu-raised-sm` default shadow, `--neu-pressed` on `:active`; loading state |
+| `Card` | `--neu-raised` shadow + hairline border; `interactive` prop for hover shift; `raised` prop toggles elevation |
+| `Input` / Search wells | `--neu-pressed` inset styling with clear focus-visible rings |
+| `Modal` / `Drawer` | `--neu-raised` floating elevation with crisp borders; focus trap, ARIA, Escape handling, focus restoration |
+| `StatusBadge` | JobStatus, JobPriority, DriverStatus; sizes: sm, md; CSS-variable color tints |
+| `Skeleton` | Variants: table-row, card, stat-tile; `--neu-pressed` pulse |
+| `EmptyState` | Message + optional action button; subtle border-dashed |
+| `DriverMap` | Leaflet + OpenStreetMap; `--neu-raised` shadow + map-bg token; job markers and live driver position; `h-[350px]` on the driver page |
+| `CommandPalette` | Cmd/Ctrl+K modal — jump to pages, job IDs, or drivers; keyboard accessible (ESC to close) |
 
 ## 🔐 Authentication Flow
 
@@ -136,12 +153,12 @@ frontend/
 
 | Page | Route | Roles | Key Features |
 |------|-------|-------|--------------|
-| Login | `/login` | Public | Demo autofill buttons, theme toggle |
-| Dashboard | `/dashboard` | Admin, Dispatcher | 4 stat tiles (clickable), jobs table, unassigned queue, fleet status |
-| Jobs | `/jobs` | Admin, Dispatcher | Filter chips, pagination, search, detail drawer (assign/unassign), create modal |
-| Dispatch Board | `/dispatch-board` | Admin, Dispatcher | Pending-job pool (status chips/search), open trip sheets, select jobs → create trip sheet, manifest modal + `window.print()`. Trip-sheet write endpoints are implemented server-side; drag highlight is visual only and reordering isn't wired |
-| Driver View | `/driver` | Driver, Admin | Mobile-first cards, thumb-reachable actions (Start → Delivered/Failed), failed modal, Leaflet map with live position |
-| Admin Users | `/users` | Admin | Provision staff, driver fleet table, demo reset (styled modal) |
+| Login | `/login` | Public | Split-screen: dark telemetry preview panel + clean form; `--neu-pressed` inputs; one-click Demo Account quick-fill pills (Admin, Dispatcher, Driver) |
+| Dashboard | `/dashboard` | Admin, Dispatcher | Compact KPI Strip (`--neu-raised` tiles + SignalR live pulse); 2-col grid: Live Fleet Status (driver cards with `--neu-pressed` recessed progress tracks) + Real-Time Activity Feed driven by SignalR events |
+| Jobs | `/jobs` | Admin, Dispatcher | High-density data grid with sticky filter chips (`--neu-raised-sm` / `--neu-pressed` active toggles); inline quick-assign dropdown wired to `PATCH /api/jobs/{id}/assign`; slide-over Drawer showing job details and `StatusHistory` timeline |
+| Dispatch Board | `/dispatch-board` | Admin, Dispatcher | Full-viewport split command center: Left Rail (~32%) compact searchable Unassigned Queue (`Status = Pending` with no trip sheet) with `--neu-pressed` search well + Open Trip Sheet chips; Center/Right (~70%) full-height `DriverMap` (Leaflet) with OSRM route geometry; Floating Bottom Drawer (`--neu-raised`) Trip Sheet Builder wired to create/add/remove/reorder/optimize/depart/complete/cancel endpoints plus **Print Manifest** (`window.print()`) |
+| Driver View | `/driver` | Driver, Admin | Mobile-first 60/40 split: `DriverMap` locked on top, `--neu-raised` bottom sheet showing current active stop, one-tap navigation, large 48dp+ tactile action buttons (`Depart`, `Mark Delivered`, `Report Issue`) |
+| Admin Users | `/users` | Admin | Clean high-density fleet table; role provision cards; demo reset |
 
 ## ♿ Accessibility (WCAG AA)
 
@@ -205,7 +222,17 @@ npm run build       # tsc -b && vite build — the only real typecheck
 `npx tsc --noEmit` is not a gate: the root `tsconfig.json` has no files, only project references.
 Playwright has one smoke spec (`e2e/smoke.spec.ts`) and is not part of CI.
 
+## 🖨 Print Manifest
+
+The Dispatch Board trip sheet drawer carries the `print-manifest` class. Triggering `window.print()` (via the **Print Manifest** button in the drawer actions) applies `@media print` styles from `src/index.css`:
+
+- Hides `#root` (app chrome, sidebar, topbar, bottom nav)
+- Strips neomorphic shadows, borders, and backgrounds
+- Forces `.print-manifest` content to full width/height, ink-friendly
+- `.print-hidden` elements are removed from print output
+
 ## 📱 Responsive Breakpoints
+
 
 | Breakpoint | Usage |
 |------------|-------|
@@ -223,11 +250,21 @@ Playwright has one smoke spec (`e2e/smoke.spec.ts`) and is not part of CI.
 | `tsconfig.node.json` | Node scripts config (Vite config itself) |
 | `playwright.config.ts` | Playwright config for the single smoke spec |
 
+## 🔌 Shell & Real-Time
+
+- **Live SignalR Connection Indicator** badge in the topbar — `Live` (pulsing dot) / `Reconnecting` / `Offline`, wired to existing SignalR connection state (`/hubs/jobs`, `/hubs/drivers`, `/hubs/tripsheet`). State `3` (Disconnected) is correctly shown as `Offline`, not `Reconnecting`.
+- **`Cmd/Ctrl + K` Command Palette** — keyboard-accessible modal to quickly jump to pages, job IDs, or drivers. Opens on `Cmd + K` (macOS) / `Ctrl + K` (Windows/Linux), closes on `Escape`.
+- **Sidebar** — slim collapsible nav with neomorphic active indicators; bottom system status panel showing SignalR hubs and OSRM routing status.
+- **Topbar** — page title, subtitle, Ctrl+K / Cmd+K trigger, SignalR pill, theme toggle, role badge, demo reset (Admin).
+- **Mobile Bottom Nav** — thumb-reachable tab bar for the 6 routes.
+
 ## 🐳 Docker Integration
 
 Frontend builds in **Dockerfile Stage 1** → output copied to `wwwroot` in Stage 3 → served by ASP.NET Core.
 
-**Local dev:** Run `npm run dev` separately (hot reload). `docker-compose` runs API + DB only.
+**Local dev:** Run `npm run dev` separately (hot reload) on `:5173`. `docker-compose` runs API + DB only.
+
+**To serve via API on :5084 without Vite:** `npm run build` then copy `frontend/dist/` contents into `DispatchTrack.API/wwwroot/` and restart the API.
 
 ## 📚 Further Reading
 

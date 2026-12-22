@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import * as SignalR from '@microsoft/signalr';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -19,6 +20,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { demoApi } from '../../api/endpoints';
+import { getSignalR } from '../../services/signalr';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
@@ -39,13 +41,14 @@ export const Shell: React.FC<ShellProps> = ({ children }) => {
   const [isResetting, setIsResetting] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showCmdPalette, setShowCmdPalette] = useState(false);
+  const isMac = typeof navigator !== 'undefined' ? /Mac/i.test(navigator.platform) : false;
 
-  const signalR = (window as any).signalRInstance;
+  const signalR = getSignalR();
   const connectionState = useCallback(() => {
     if (!signalR) return 'Offline';
     const state = signalR.jobHubState;
-    if (state === 1) return 'Live';
-    if (state === 2 || state === 3) return 'Reconnecting';
+    if (state === SignalR.HubConnectionState.Connected) return 'Live';
+    if (state === SignalR.HubConnectionState.Reconnecting) return 'Reconnecting';
     return 'Offline';
   }, [signalR]);
 
@@ -271,14 +274,14 @@ export const Shell: React.FC<ShellProps> = ({ children }) => {
           </div>
 
           <div className="flex items-center gap-1.5">
-            {/* Cmd+K Search Trigger */}
+            {/* Cmd/Ctrl+K Search Trigger */}
             <button
               onClick={() => setShowCmdPalette(true)}
               className="hidden sm:flex items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--color-accent)] hover:border-[var(--color-accent)]/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] shadow-[var(--neu-pressed)] active:shadow-[var(--neu-pressed)]"
               aria-label="Open command palette"
             >
               <Search className="h-3.5 w-3.5" />
-              <span className="font-medium">Cmd + K</span>
+              <span className="font-medium">{isMac ? 'Cmd + K' : 'Ctrl + K'}</span>
             </button>
 
             {/* Live SignalR Status Pill */}

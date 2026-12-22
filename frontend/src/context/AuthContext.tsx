@@ -45,6 +45,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!getSignalR() || getSignalR()!.jobHubState === signalR.HubConnectionState.Disconnected) {
         initSignalR(API_BASE_URL, getAccessToken);
       }
+
+      // Start JobHub for real-time updates on every authenticated session
+      void getSignalR()?.startJobHub();
     } catch {
       setAccessToken(null);
       setUser(null);
@@ -64,6 +67,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           // Initialize SignalR after successful auth restore
           initSignalR(API_BASE_URL, getAccessToken);
+
+          // Start JobHub for real-time updates
+          void getSignalR()?.startJobHub();
         }
       })
       .catch(() => {
@@ -100,6 +106,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // Initialize SignalR after successful login
       initSignalR(API_BASE_URL, getAccessToken);
+
+      // Start JobHub for real-time updates
+      void getSignalR()?.startJobHub();
     } finally {
       setIsLoading(false);
     }

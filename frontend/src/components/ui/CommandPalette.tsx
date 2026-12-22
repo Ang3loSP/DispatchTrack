@@ -40,13 +40,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
 
   return (
     <div
-      className="fixed inset-0 z-50 hidden flex items-start justify-center pt-[14vh] px-4 bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] px-4 bg-black/60 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="w-full max-w-lg shadow-[var(--neu-raised)] rounded-xl overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="p-3 hairline-b flex items-center gap-2.5">
+        <div className="p-3 border-b border-[var(--border-hairline)] flex items-center gap-2.5">
           <div className="neu-inset rounded-lg px-3 py-2 flex items-center gap-2.5 w-full">
             <Search className="w-4 h-4 text-[var(--color-accent)]" />
             <input
