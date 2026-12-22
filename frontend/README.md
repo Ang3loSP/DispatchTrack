@@ -156,7 +156,7 @@ All neomorphic surfaces keep a crisp 1px hairline border so edges stay sharp —
 | Login | `/login` | Public | Split-screen: dark telemetry preview panel + clean form; `--neu-pressed` inputs; one-click Demo Account quick-fill pills (Admin, Dispatcher, Driver) |
 | Dashboard | `/dashboard` | Admin, Dispatcher | Compact KPI Strip (`--neu-raised` tiles + SignalR live pulse); 2-col grid: Live Fleet Status (driver cards with `--neu-pressed` recessed progress tracks) + Real-Time Activity Feed driven by SignalR events |
 | Jobs | `/jobs` | Admin, Dispatcher | High-density data grid with sticky filter chips (`--neu-raised-sm` / `--neu-pressed` active toggles); inline quick-assign dropdown wired to `PATCH /api/jobs/{id}/assign`; slide-over Drawer showing job details and `StatusHistory` timeline |
-| Dispatch Board | `/dispatch-board` | Admin, Dispatcher | Full-viewport split command center: Left Rail (~32%) compact searchable Unassigned Queue (`Status = Pending` with no trip sheet) with `--neu-pressed` search well + Open Trip Sheet chips; Center/Right (~70%) full-height `DriverMap` (Leaflet) with OSRM route geometry; Floating Bottom Drawer (`--neu-raised`) Trip Sheet Builder wired to create/add/remove/reorder/optimize/depart/complete/cancel endpoints plus **Print Manifest** (`window.print()`) |
+| Dispatch Board | `/dispatch-board` | Admin, Dispatcher | Full-viewport split command center: Left Rail (~32%) compact searchable Unassigned Queue (`Status = Pending` with no trip sheet) with `--neu-pressed` search well + Open Trip Sheet chips; Center/Right (~70%) full-height `DriverMap` (Leaflet) with OSRM route geometry + active stop count label; Floating Bottom Drawer (`--neu-raised`) Trip Sheet Builder wired to create/add/remove/reorder/optimize/depart/complete/cancel endpoints plus **Print Manifest** (`window.print()`) |
 | Driver View | `/driver` | Driver, Admin | Mobile-first 60/40 split: `DriverMap` locked on top, `--neu-raised` bottom sheet showing current active stop, one-tap navigation, large 48dp+ tactile action buttons (`Depart`, `Mark Delivered`, `Report Issue`) |
 | Admin Users | `/users` | Admin | Clean high-density fleet table; role provision cards; demo reset |
 
@@ -252,11 +252,15 @@ The Dispatch Board trip sheet drawer carries the `print-manifest` class. Trigger
 
 ## 🔌 Shell & Real-Time
 
-- **Live SignalR Connection Indicator** badge in the topbar — `Live` (pulsing dot) / `Reconnecting` / `Offline`, wired to existing SignalR connection state (`/hubs/jobs`, `/hubs/drivers`, `/hubs/tripsheet`). State `3` (Disconnected) is correctly shown as `Offline`, not `Reconnecting`.
+- **Live SignalR Connection Indicator** badge in the topbar — `Live` (pulsing dot) / `Reconnecting` / `Offline`, wired to existing SignalR connection state (`/hubs/jobs`, `/hubs/drivers`, `/hubs/tripsheet`). JobHub auto-connects on every authenticated session (login, refresh, session restore); Disconnected state is correctly shown as `Offline`.
 - **`Cmd/Ctrl + K` Command Palette** — keyboard-accessible modal to quickly jump to pages, job IDs, or drivers. Opens on `Cmd + K` (macOS) / `Ctrl + K` (Windows/Linux), closes on `Escape`.
 - **Sidebar** — slim collapsible nav with neomorphic active indicators; bottom system status panel showing SignalR hubs and OSRM routing status.
 - **Topbar** — page title, subtitle, Ctrl+K / Cmd+K trigger, SignalR pill, theme toggle, role badge, demo reset (Admin).
 - **Mobile Bottom Nav** — thumb-reachable tab bar for the 6 routes.
+
+### SignalR Activity Feed (Dashboard)
+
+- Single pulsing dot in the feed header; one static dot per activity item. Header text reads "SignalR Activity Feed" with no duplicate dot.
 
 ## 🐳 Docker Integration
 
